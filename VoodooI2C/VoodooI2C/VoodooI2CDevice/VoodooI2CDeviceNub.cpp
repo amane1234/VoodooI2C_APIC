@@ -57,6 +57,17 @@ bool VoodooI2CDeviceNub::attach(IOService* provider, IOService* child) {
         IOSleep(500);
 
         interruptMode = "GPIO";
+
+        if (apic_fallback_pin && !isGPIOPadUsable()) {
+            // The BIOS locked the pad for its own (APIC) routing, so GPIO mode would use the wrong
+            // polarity and storm. The APIC route the BIOS set up is the one that works.
+            IOLog("%s::%s GPIO pin 0x%x cannot be set up for IRQ type 0x%x, switching to APIC pin 0x%x\n", controller_name, child->getName(), gpio_pin, gpio_irq, apic_fallback_pin);
+            OSSafeReleaseNULL(gpio_controller);
+            has_gpio_interrupts = false;
+            has_apic_interrupts = true;
+            setProperty("GPIO Pad Unusable", kOSBooleanTrue);
+            interruptMode = "APIC";
+        }
     } else if (has_apic_interrupts) {
         interruptMode = "APIC";
     } else {
@@ -202,7 +213,9 @@ IOReturn VoodooI2CDeviceNub::validateAPICInterrupt(bool prefer_gpio) {
          * interrupts at all (there is no fallback). -vi2c-force-apic overrides this.
          */
         if (*interrupt_pin > 0x2f && prefer_gpio && !checkKernelArg("-vi2c-force-apic")) {
-            IOLog("%s::%s APIC interrupt pin 0x%x is above 0x2f, using the GPIO interrupt instead (-vi2c-force-apic to use APIC)\n", getName(), acpi_device->getName(), *interrupt_pin);
+            // Kept as a fallback: attach() switches to it if VoodooGPIO cannot program the GPIO pad
+            apic_fallback_pin = *interrupt_pin;
+            IOLog("%s::%s APIC interrupt pin 0x%x is above 0x2f, trying the GPIO interrupt first (-vi2c-force-apic to use APIC)\n", getName(), acpi_device->getName(), *interrupt_pin);
             return kIOReturnUnsupported;
         }
         /*
@@ -281,6 +294,24 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
         IOLog("%s::%s Warning: Could not find any APIC nor GPIO interrupts. Your chosen satellite will run in polling mode if implemented.\n", getName(), acpi_device->getName());
 
     return kIOReturnSuccess;
+}
+
+bool VoodooI2CDeviceNub::isGPIOPadUsable() {
+    const OSSymbol* function = OSSymbol::withCString(kVoodooGPIOQueryPinIRQType);
+    if (!function)
+        return true;
+
+    UInt32 state = kVoodooGPIOPinIRQUsable;
+    IOReturn ret = gpio_controller->callPlatformFunction(function, false,
+        reinterpret_cast<void*>(static_cast<uintptr_t>(gpio_pin)), reinterpret_cast<void*>(static_cast<uintptr_t>(gpio_irq)), &state, nullptr);
+    function->release();
+
+    // Older VoodooGPIO builds and the AMD controller do not answer: keep GPIO, as before
+    if (ret != kIOReturnSuccess) {
+        IOLog("%s::%s Could not query GPIO pin 0x%x state (0x%x), keeping GPIO\n", getName(), acpi_device->getName(), gpio_pin, ret);
+        return true;
+    }
+    return state == kVoodooGPIOPinIRQUsable;
 }
 
 VoodooGPIO* VoodooI2CDeviceNub::getGPIOController() {

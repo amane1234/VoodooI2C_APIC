@@ -14,6 +14,13 @@
 #include <IOKit/IOService.h>
 #include <IOKit/acpi/IOACPIPlatformDevice.h>
 #include "../../../Dependencies/VoodooGPIO/VoodooGPIO/VoodooGPIO.hpp"
+
+// Defined by Patches/VoodooGPIO-2-pad-lock-query.patch; kept here so an unpatched VoodooGPIO still
+// builds (the query then fails and GPIO mode is kept).
+#ifndef kVoodooGPIOQueryPinIRQType
+#define kVoodooGPIOQueryPinIRQType "VoodooGPIOQueryPinIRQType"
+enum { kVoodooGPIOPinIRQUsable = 0 };
+#endif
 #include "../../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.hpp"
 #include "../VoodooI2CController/VoodooI2CController.hpp"
 
@@ -233,18 +240,26 @@ class EXPORT VoodooI2CDeviceNub : public IOService {
     UInt16 gpio_pin;
     UInt8 i2c_address;
     bool has_apic_interrupts {false};
+    UInt16 apic_fallback_pin {0};   // APIC pin above 0x2f held back in favour of GPIO, 0 if none
     bool has_gpio_interrupts {false};
     bool use_10bit_addressing {false};
     IOWorkLoop* work_loop = nullptr;
 
     /* Check if an APIC interrupt is available (pins above 0x2f are accepted too)
-     * @prefer_gpio The device also declares a GPIO interrupt: a pin above 0x2f is then refused
-     *              (unless -vi2c-force-apic is set), as upstream does
+     * @prefer_gpio The device also declares a GPIO interrupt: a pin above 0x2f is then held back in
+     *              apic_fallback_pin (unless -vi2c-force-apic is set) and GPIO is tried first
      *
      * @return *kIOReturnSuccess* if the interrupt can be used
      */
 
     IOReturn validateAPICInterrupt(bool prefer_gpio);
+
+    /* Asks VoodooGPIO whether the GPIO interrupt pad can be set up for gpio_irq
+     *
+     * @return *false* if the pad is locked to a different configuration or not owned by the host,
+     * *true* otherwise (also when VoodooGPIO cannot answer)
+     */
+    bool isGPIOPadUsable();
 
     /* Instantiates a <VoodooI2CACPIResourcesParser> object to grab I2C slave properties as well as potential GPIO interrupt properties.
      *

@@ -1,8 +1,8 @@
 # Patches
 
-Patches for submodules that this fork does not have its own copy of. `.github/workflows/build.yml` applies every `VoodooGPIO-*.patch` here to `Dependencies/VoodooGPIO` before building.
+Patches for submodules that this fork does not have its own copy of. `.github/workflows/build.yml` applies every `VoodooGPIO-*.patch` here to `Dependencies/VoodooGPIO` before building, in name order. The numbers set that order: each patch applies on top of the ones before it.
 
-## VoodooGPIO-wake-reprogram.patch
+## VoodooGPIO-1-wake-reprogram.patch
 
 Re-programs GPIO interrupt pads after S3/S4 resume. Applies to VoodooGPIO `44fc744` (the submodule commit; same tree as the earlier `d415406`).
 
@@ -18,6 +18,18 @@ On resume the driver restores the interrupt-enable snapshot only for unmanaged p
 
 Hardware validation is pending.
 
+## VoodooGPIO-2-pad-lock-query.patch
+
+Adds a read-only query that tells whether a GPIO interrupt pad can be set up for an IRQ type. Clients call it through `callPlatformFunction("VoodooGPIOQueryPinIRQType", false, pin, irq_type, &state, nullptr)`, so they need no new symbols. The answer is one of:
+
+- usable: the pad is already configured for the type, or `PADCFGLOCK` is clear;
+- pad locked: `PADCFGLOCK` is set and `PADCFG0` (RXEVCFG, RXINV, PMODE) differs from what the type needs;
+- not host owned: `PAD_OWN` gives the pad to another agent.
+
+The query does not write any register. Only the Intel controller answers it; the AMD controller returns `kIOReturnUnsupported`.
+
+VoodooI2C uses it when a device declares both an APIC pin above `0x2f` and a GPIO interrupt. It tries GPIO first. If the pad cannot be set up, for example the BIOS locked it for APIC routing with `RXINV = 0`, it switches to the APIC pin. Look for `cannot be set up for IRQ type` in the kernel log, and for the `GPIO Pad Unusable` property on the device nub.
+
 ## Local build with the patches
 
 ```bash
@@ -25,7 +37,7 @@ git clone --recursive -b gpio-wake-reprogram https://github.com/amane1234/Voodoo
 ```
 
 ```bash
-cd VoodooI2C_APIC && git -C Dependencies/VoodooGPIO apply ../../Patches/VoodooGPIO-wake-reprogram.patch
+cd VoodooI2C_APIC && for p in Patches/VoodooGPIO-*.patch; do git -C Dependencies/VoodooGPIO apply "../../$p"; done
 ```
 
 Then follow the "Building" steps in the main README.
