@@ -103,6 +103,7 @@ Each device should report `"APIC"`. The APIC pin is the first byte of the device
 Notes:
 
 - If the BIOS did not route a pad to the IOxAPIC, APIC registration can still succeed but no interrupts arrive, and the device does not respond. There is no automatic fallback to polling in that case.
+- If the device's resources also declare a GPIO interrupt (`SBFG`, from `_CRS` or `_DSM`), a pin above `0x2f` is not used and GPIO mode is kept, as in upstream. Add the boot argument `-vi2c-force-apic` to use the APIC pin anyway.
 - Upstream VoodooI2C releases do not contain the APIC change. Replacing these kexts with upstream ones brings back the `0x2f` limit and polling.
 
 ### Building

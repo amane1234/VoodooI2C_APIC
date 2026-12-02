@@ -238,11 +238,13 @@ class EXPORT VoodooI2CDeviceNub : public IOService {
     IOWorkLoop* work_loop = nullptr;
 
     /* Check if an APIC interrupt is available (pins above 0x2f are accepted too)
+     * @prefer_gpio The device also declares a GPIO interrupt: a pin above 0x2f is then refused
+     *              (unless -vi2c-force-apic is set), as upstream does
      *
      * @return *kIOReturnSuccess* if the interrupt can be used
      */
 
-    IOReturn validateAPICInterrupt();
+    IOReturn validateAPICInterrupt(bool prefer_gpio);
 
     /* Instantiates a <VoodooI2CACPIResourcesParser> object to grab I2C slave properties as well as potential GPIO interrupt properties.
      *

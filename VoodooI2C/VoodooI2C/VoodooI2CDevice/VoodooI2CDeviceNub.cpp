@@ -187,13 +187,24 @@ IOReturn VoodooI2CDeviceNub::parseResourcesDSM(VoodooI2CACPIResourcesParser* res
     return kIOReturnSuccess;
 }
 
-IOReturn VoodooI2CDeviceNub::validateAPICInterrupt() {
+IOReturn VoodooI2CDeviceNub::validateAPICInterrupt(bool prefer_gpio) {
     OSArray* interrupt_array;
     OSData* interrupt_data;
     const UInt16* interrupt_pin;
+    // The pin is read as a 16-bit value, so make sure both bytes are there.
     if ((interrupt_array = OSDynamicCast(OSArray, acpi_device->getProperty(gIOInterruptSpecifiersKey))) &&
         (interrupt_data = OSDynamicCast(OSData, interrupt_array->getObject(0))) &&
-        (interrupt_pin = reinterpret_cast<const UInt16*>(interrupt_data->getBytesNoCopy(0, 1)))) {
+        (interrupt_pin = reinterpret_cast<const UInt16*>(interrupt_data->getBytesNoCopy(0, sizeof(UInt16))))) {
+        /*
+         * A pin above 0x2f is only worth trying when there is nothing better. If the device also
+         * declares a GPIO interrupt, keep the upstream behaviour and use it: on most machines such
+         * pins are not routed, APIC registration still succeeds and the device would get no
+         * interrupts at all (there is no fallback). -vi2c-force-apic overrides this.
+         */
+        if (*interrupt_pin > 0x2f && prefer_gpio && !checkKernelArg("-vi2c-force-apic")) {
+            IOLog("%s::%s APIC interrupt pin 0x%x is above 0x2f, using the GPIO interrupt instead (-vi2c-force-apic to use APIC)\n", getName(), acpi_device->getName(), *interrupt_pin);
+            return kIOReturnUnsupported;
+        }
         /*
          * Accept APIC pins above 0x2f as well. On some machines (e.g. Dell Comet Lake-U,
          * Alps touchpad on GPP_B3 / IRQ 0x33) the BIOS fully locks the pad configuration
@@ -240,7 +251,7 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
     setProperty("sclHz", resource_parser.i2c_info.bus_speed, 32);
 
     // There is actually no way to avoid APIC interrupt if it is valid
-    if (validateAPICInterrupt() == kIOReturnSuccess)
+    if (validateAPICInterrupt(resource_parser.found_gpio_interrupts) == kIOReturnSuccess)
         return kIOReturnSuccess;
 
     IOPCIDevice *pci_device { nullptr };
@@ -314,6 +325,8 @@ IOWorkLoop* VoodooI2CDeviceNub::getWorkLoop(void) const {
 }
 
 IOReturn VoodooI2CDeviceNub::readI2C(UInt8* values, UInt16 length) {
+    if (!command_gate)   // released in stop(); a satellite can still call in while terminating
+        return kIOReturnNotReady;
     // runAction like writeI2C()/writeReadI2C(): attemptAction failed right away whenever another transfer
     // held the gate (e.g. a feature report during touchpad setup or wake), dropping the input report or
     // the reset acknowledgement
@@ -408,6 +421,8 @@ IOReturn VoodooI2CDeviceNub::unregisterInterrupt(int source) {
 }
 
 IOReturn VoodooI2CDeviceNub::writeI2C(UInt8 *values, UInt16 length) {
+    if (!command_gate)
+        return kIOReturnNotReady;
     return command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::writeI2CGated), values, &length);
 }
 
@@ -428,6 +443,8 @@ IOReturn VoodooI2CDeviceNub::writeI2CGated(UInt8* values, UInt16* length) {
 }
 
 IOReturn VoodooI2CDeviceNub::writeReadI2C(UInt8 *write_buffer, UInt16 write_length, UInt8 *read_buffer, UInt16 read_length) {
+    if (!command_gate)
+        return kIOReturnNotReady;
     return command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::writeReadI2CGated), write_buffer, &write_length, read_buffer, &read_length);
 }
 IOReturn VoodooI2CDeviceNub::writeReadI2CGated(UInt8* write_buffer, UInt16* write_length, UInt8* read_buffer, UInt16* read_length) {
