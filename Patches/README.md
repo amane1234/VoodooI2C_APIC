@@ -1,6 +1,6 @@
 # Patches
 
-Patches for submodules that this fork does not have its own copy of. `.github/workflows/build.yml` applies every `VoodooGPIO-*.patch` here to `Dependencies/VoodooGPIO` before building, in name order. The numbers set that order: each patch applies on top of the ones before it.
+Patches for submodules that this fork does not have its own copy of. `scripts/apply_patches.sh` (called from both CI workflows) applies every `VoodooGPIO-*.patch` here to `Dependencies/VoodooGPIO` before building, in name order, and fails if one no longer applies. The numbers set that order: each patch applies on top of the ones before it.
 
 ## VoodooGPIO-1-wake-reprogram.patch
 

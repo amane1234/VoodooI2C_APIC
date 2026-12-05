@@ -1,16 +1,24 @@
 name: Build VoodooI2C Kext
 
+# Release-configuration build. Pushes to main/master and pull requests are
+# covered by main.yml, so only develop and manual runs trigger this one.
 on:
   push:
-    branches: [master, main, develop]
-  pull_request:
-    branches: [master, main]
+    branches: [develop]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Build on macOS
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       PROJECT_TYPE: KEXT
       JOB_TYPE: BUILD
@@ -20,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: 'recursive'
-          fetch-depth: 500
+          fetch-depth: 1
 
       - name: Checkout MacKernelSDK
         uses: actions/checkout@v4
@@ -28,19 +36,12 @@ jobs:
           repository: acidanthera/MacKernelSDK
           path: MacKernelSDK
 
-
-
       - name: VoodooInput Bootstrap
         run: |
           src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
 
       - name: Apply VoodooGPIO patches
-        run: |
-          for p in Patches/VoodooGPIO-*.patch; do
-            [ -e "$p" ] || continue
-            echo "Applying $p"
-            git -C Dependencies/VoodooGPIO apply "$GITHUB_WORKSPACE/$p"
-          done
+        run: ./scripts/apply_patches.sh
 
       - name: Show workspace
         run: |
