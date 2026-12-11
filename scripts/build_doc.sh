@@ -87,5 +87,6 @@ DOC_GEN_FOLDERS=(
     'VoodooI2C Satellites'
 )
 
-find "${DOC_GEN_FOLDERS[@]}" -name '*.hpp' -print0 | xargs -0 \
+# Host-side unit tests and fuzzers (e.g. VoodooI2CHID/Tests) are not driver API and do not build with the kernel include path.
+find "${DOC_GEN_FOLDERS[@]}" -name '*.hpp' -not -path '*/Tests/*' -print0 | xargs -0 \
     cldoc generate ${ARGS[@]} -- --output ./docs --report --merge './Documentation' --basedir .
