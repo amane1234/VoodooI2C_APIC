@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - main
+      - develop
   pull_request:
   workflow_dispatch:
   release:
@@ -22,11 +23,15 @@ concurrency:
 
 jobs:
   build:
-    name: Kext Build
+    name: Kext Build (${{ matrix.configuration }})
     runs-on: macos-latest
     timeout-minutes: 60
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
     env:
       JOB_TYPE: BUILD
     steps:
@@ -49,7 +54,7 @@ jobs:
         src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
 
     - name: Apply VoodooGPIO patches
-      run: ./scripts/apply_patches.sh
+      run: bash ./scripts/apply_patches.sh
 
     - name: Fetch tags
       run: git fetch --tags --recurse-submodules=no
@@ -59,8 +64,17 @@ jobs:
       run: |
         echo "sha_short=$(git rev-parse --short=8 ${{ github.sha }})" >> $GITHUB_OUTPUT
 
-    - name: Build Debug VoodooI2C
-      run: xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C -derivedDataPath build -jobs 1 -configuration Debug
+    - name: Build ${{ matrix.configuration }} VoodooI2C
+      run: |
+        xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C \
+          -derivedDataPath build -jobs 1 -configuration ${{ matrix.configuration }} \
+          CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_ALLOWED=NO
+
+    - name: Verify kext
+      run: |
+        kext=$(find build/Build/Products -maxdepth 3 -name VoodooI2C.kext | head -1)
+        test -n "$kext" || { echo "VoodooI2C.kext not found"; exit 1; }
+        file "$kext/Contents/MacOS/VoodooI2C"
 
     - name: Generate Release Description
       if: github.event_name == 'release'
@@ -79,8 +93,10 @@ jobs:
 
     - uses: actions/upload-artifact@v4
       with:
-        name: VoodooI2C-${{ steps.vars.outputs.sha_short }}
+        name: VoodooI2C-${{ matrix.configuration }}-${{ steps.vars.outputs.sha_short }}
         path: build/Build/Products/*/*.zip
+        if-no-files-found: error
+        retention-days: 30
 
   docs:
     name: Docs
@@ -109,7 +125,7 @@ jobs:
         src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
     
     - name: Build Documentation
-      run: ./scripts/build_doc.sh
+      run: bash ./scripts/build_doc.sh
 
     - name: Package Documentation
       run: zip -r Docs.zip ./docs/*
@@ -154,4 +170,4 @@ jobs:
       - name: Install python dependencies
         run: pip3 install -r requirements.txt
       - name: Run Lint
-        run: ./scripts/run_lint.sh
+        run: bash ./scripts/run_lint.sh
