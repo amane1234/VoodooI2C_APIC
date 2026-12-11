@@ -1,3 +1,78 @@
+// The ACPI resource parser as it was before the C port (commit bcba6cb: VoodooI2CACPIResourcesParser.hpp and
+// .cpp), kept for the differential test. Only the include lines were removed and the code wrapped in a
+// namespace, so it can coexist with the C version.
+
+#ifndef ACPI_REFERENCE_HPP
+#define ACPI_REFERENCE_HPP
+
+#include <stdint.h>
+#include <string.h>
+
+#include "linuxirq.hpp"
+
+namespace ref {
+
+//
+//  VoodooI2CACPIResourcesParser.hpp
+//  VoodooI2C
+//
+//  Created by CoolStar on 8/15/17.
+//  Copyright © 2017 CoolStar. All rights reserved.
+//
+
+
+
+struct i2c_info {
+    bool resource_consumer;
+    bool device_initiated;
+    bool address_mode_10Bit;
+    
+    uint32_t bus_speed;
+    uint16_t address;
+};
+
+struct gpio_int_info {
+    bool resource_consumer;
+    bool level_interrupt;
+    
+    uint8_t interrupt_polarity;
+    
+    bool shared_interrupt;
+    bool wake_interrupt;
+    
+    uint8_t pin_config;
+    uint16_t pin_number;
+    
+    int irq_type;
+};
+
+struct gpio_io_info {
+    bool resource_consumer;
+    uint8_t io_restriction;
+    bool sharing;
+    
+    uint8_t pin_config;
+    uint16_t pin_number;
+};
+
+class VoodooI2CACPIResourcesParser {
+public:
+    bool found_i2c;
+    bool found_gpio_interrupts;
+    bool found_gpio_io;
+    
+    i2c_info i2c_info;
+    gpio_int_info gpio_interrupts;
+    gpio_io_info gpio_io;
+    
+    VoodooI2CACPIResourcesParser();
+    void parseACPIResources(uint8_t const* res, uint32_t offset, uint32_t sz);
+private:
+    void parseACPISerialBus(uint8_t const* res, uint32_t offset, uint32_t sz);
+    void parseACPIGPIO(uint8_t const* res, uint32_t offset, uint32_t sz);
+};
+
+
 //
 //  VoodooI2CACPIResourcesParser.cpp
 //  VoodooI2C
@@ -8,11 +83,7 @@
 
 // Demo Standalone Program: https://ghostbin.com/paste/tqt73
 
-#include <IOKit/IOLib.h>
-#include <string.h>
 
-#include "VoodooI2CACPIResourcesParser.hpp"
-#include "linuxirq.hpp"
 
 VoodooI2CACPIResourcesParser::VoodooI2CACPIResourcesParser() {
     found_gpio_interrupts = false;
@@ -184,3 +255,7 @@ void VoodooI2CACPIResourcesParser::parseACPIResources(uint8_t const* res, uint32
     offset += (len + 3);
     parseACPIResources(res, offset, sz);
 }
+
+} // namespace ref
+
+#endif

@@ -1,0 +1,39 @@
+# C core tests
+
+Three parts of VoodooI2C are plain C with no IOKit, so the kext and these host tests compile the same files:
+
+| C file | What it holds | C++ shim |
+|---|---|---|
+| `VoodooI2C/VoodooI2C/VoodooI2CController/DWI2CCore.c` | The DesignWare I2C engine: interrupt handling, TX/RX FIFO feeding and draining, the enable handshake, transfer sequencing with its completion wait, bus timing | `VoodooI2CControllerDriver.cpp` (registry properties, interrupt registration, command gate, power management, nub publication) |
+| `VoodooI2C/VoodooI2C/VoodooI2CDevice/VoodooI2CIrqPolicy.c` | Which interrupt a device nub uses (APIC, GPIO or polling), the pins above `0x2f` rule, the pad-lock switch, `-vi2c-force-apic`/`-vi2c-force-polling` | `VoodooI2CDeviceNub.cpp` |
+| `Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c` | Parser for the firmware's resource template (I2C slave, GpioInt, GpioIo) | `VoodooI2CDeviceNub.cpp` |
+
+```bash
+make -C Tests test
+```
+
+Runs under AddressSanitizer and UBSan with `-Werror`.
+
+| Test | What it checks |
+|---|---|
+| `dw_unit` | The wire format (bytes, STOP and RESTART placement, FIFO limits), timing math, the lost-wakeup fix, timeouts, aborts, argument checks, the AMD mask workaround, on a simulated controller (`FakeDW.h`) |
+| `dw_diff` | The C engine against the original C++ (`DWReference.hpp`, copied from commit bcba6cb) on random scenarios: the same register accesses, delays, sleeps and log lines in the same order, the same results and data. Scenarios vary FIFO depths, interrupt delivery (also the ISR beating the caller to its sleep), NACKs, a spurious STOP, a lying RXFLR, a powered-off controller, a stuck enable handshake, a busy bus and 10-bit addressing |
+| `parser_diff` | The C parser against the original C++ (`ACPIReference.hpp`) on generated and damaged resource templates. The original read past the buffer on truncated input; those inputs only have to stay inside the buffer. 270,000 bytes of tiny descriptors are parsed without recursion |
+| `irq_policy` | Every combination of firmware declarations, boot arguments and pad state (71,680 cases) against the original selection logic, including the log lines and the Interrupt Mode property |
+
+## Fuzzing
+
+```bash
+make -C Tests run-fuzz FUZZ_SECONDS=300
+```
+
+| Target | Covers |
+|---|---|
+| `fuzz_dw` | Random controller configuration, faults and message lists. Message buffers are exact-size heap blocks. With an honest controller the transfer must succeed and put exactly the right commands on the wire |
+| `fuzz_acpi` | The resource parser on arbitrary bytes in an exact-size buffer |
+
+libFuzzer needs clang with its runtime: on Linux `clang` and `libclang-rt-dev`, on macOS Homebrew `llvm` (Apple's clang has no libFuzzer). The tests build with any C11/C++17 compiler. The workflow `.github/workflows/tests.yml` runs everything on every push that touches these files.
+
+## Behavior that is deliberately unchanged
+
+The ported engine is a move, not a rewrite: the register access sequence is identical to the C++ it replaces, including its known limits (a STOP before all messages are written ends the transfer with an error; the whole message list must use one address). The parser treats every descriptor as a large resource, as before.

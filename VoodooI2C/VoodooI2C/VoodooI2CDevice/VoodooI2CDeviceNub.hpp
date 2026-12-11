@@ -21,7 +21,7 @@
 #define kVoodooGPIOQueryPinIRQType "VoodooGPIOQueryPinIRQType"
 enum { kVoodooGPIOPinIRQUsable = 0 };
 #endif
-#include "../../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.hpp"
+#include "../../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.h"
 #include "../VoodooI2CController/VoodooI2CController.hpp"
 
 #ifndef EXPORT

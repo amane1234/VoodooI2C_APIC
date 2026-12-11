@@ -11,6 +11,10 @@ This fork lets VoodooI2C use **APIC interrupts above `0x2f`**. Upstream VoodooI2
 | Polling idle back-off also works with event drivers that do not update `last_multi_touch_event` (for example AlpsHID) | [amane1234/VoodooI2CHID](https://github.com/amane1234/VoodooI2CHID) (submodule) |
 | Fix client tracking hang, power-management return values and sensor cleanup | [amane1234/VoodooI2CHID](https://github.com/amane1234/VoodooI2CHID) (submodule) |
 
+### C core
+
+The parts of the driver that decide things or parse untrusted bytes are plain C with no IOKit (the DesignWare transfer engine, the interrupt source decision and the ACPI resource parser), with thin C++ shims for the IOKit side. They are tested on the host against the original C++ code; see [Tests/README.md](Tests/README.md). The behavior on the bus is unchanged.
+
 ### Tested hardware
 
 Dell laptop, Intel Comet Lake-U (PCH-LP), GPIO controller `INT34BB` (`VoodooGPIOCannonLakeLP`).

@@ -8,6 +8,7 @@
 
 #include "../VoodooI2CController/VoodooI2CControllerDriver.hpp"
 #include "VoodooI2CDeviceNub.hpp"
+#include "VoodooI2CIrqPolicy.h"
 
 #include <Availability.h>
 
@@ -55,24 +56,22 @@ bool VoodooI2CDeviceNub::attach(IOService* provider, IOService* child) {
 
         // Give the GPIO controller some time to load
         IOSleep(500);
-
-        interruptMode = "GPIO";
-
-        if (apic_fallback_pin && !isGPIOPadUsable()) {
-            // The BIOS locked the pad for its own (APIC) routing, so GPIO mode would use the wrong
-            // polarity and storm. The APIC route the BIOS set up is the one that works.
-            IOLog("%s::%s GPIO pin 0x%x cannot be set up for IRQ type 0x%x, switching to APIC pin 0x%x\n", controller_name, child->getName(), gpio_pin, gpio_irq, apic_fallback_pin);
-            OSSafeReleaseNULL(gpio_controller);
-            has_gpio_interrupts = false;
-            has_apic_interrupts = true;
-            setProperty("GPIO Pad Unusable", kOSBooleanTrue);
-            interruptMode = "APIC";
-        }
-    } else if (has_apic_interrupts) {
-        interruptMode = "APIC";
-    } else {
-        interruptMode = "Polling";
     }
+
+    // The pad is only queried when an APIC pin was held back in favour of GPIO (see VoodooI2CIrqPolicy.h)
+    const bool pad_usable = vi2c_irq_pad_check_needed(has_gpio_interrupts, apic_fallback_pin) ? isGPIOPadUsable() : true;
+    const vi2c_attach_decision decision = vi2c_irq_decide_attach(has_gpio_interrupts, has_apic_interrupts, apic_fallback_pin, pad_usable);
+
+    if (decision.switched_to_apic) {
+        // The BIOS locked the pad for its own (APIC) routing, so GPIO mode would use the wrong
+        // polarity and storm. The APIC route the BIOS set up is the one that works.
+        IOLog("%s::%s GPIO pin 0x%x cannot be set up for IRQ type 0x%x, switching to APIC pin 0x%x\n", controller_name, child->getName(), gpio_pin, gpio_irq, apic_fallback_pin);
+        OSSafeReleaseNULL(gpio_controller);
+        has_gpio_interrupts = false;
+        has_apic_interrupts = true;
+        setProperty("GPIO Pad Unusable", kOSBooleanTrue);
+    }
+    interruptMode = vi2c_irq_mode_name(decision.mode);
 
     setProperty("Interrupt Mode", interruptMode);
     setName(child->getName());
@@ -170,7 +169,7 @@ IOReturn VoodooI2CDeviceNub::parseResourcesCRS(VoodooI2CACPIResourcesParser* res
     }
 
     uint8_t const* crs = reinterpret_cast<uint8_t const*>(data->getBytesNoCopy());
-    res_parser->parseACPIResources(crs, 0, data->getLength());
+    vi2c_acpi_parse(res_parser, crs, data->getLength());
 
     OSSafeReleaseNULL(data);
 
@@ -190,7 +189,7 @@ IOReturn VoodooI2CDeviceNub::parseResourcesDSM(VoodooI2CACPIResourcesParser* res
     }
 
     uint8_t const* crs = reinterpret_cast<uint8_t const*>(data->getBytesNoCopy());
-    res_parser->parseACPIResources(crs, 0, data->getLength());
+    vi2c_acpi_parse(res_parser, crs, data->getLength());
 
     OSSafeReleaseNULL(data);
 
@@ -201,59 +200,62 @@ IOReturn VoodooI2CDeviceNub::parseResourcesDSM(VoodooI2CACPIResourcesParser* res
 IOReturn VoodooI2CDeviceNub::validateAPICInterrupt(bool prefer_gpio) {
     OSArray* interrupt_array;
     OSData* interrupt_data;
-    const UInt16* interrupt_pin;
+    const UInt16* interrupt_pin = nullptr;
     // The pin is read as a 16-bit value, so make sure both bytes are there.
-    if ((interrupt_array = OSDynamicCast(OSArray, acpi_device->getProperty(gIOInterruptSpecifiersKey))) &&
-        (interrupt_data = OSDynamicCast(OSData, interrupt_array->getObject(0))) &&
-        (interrupt_pin = reinterpret_cast<const UInt16*>(interrupt_data->getBytesNoCopy(0, sizeof(UInt16))))) {
-        /*
-         * A pin above 0x2f is only worth trying when there is nothing better. If the device also
-         * declares a GPIO interrupt, keep the upstream behaviour and use it: on most machines such
-         * pins are not routed, APIC registration still succeeds and the device would get no
-         * interrupts at all (there is no fallback). -vi2c-force-apic overrides this.
-         */
-        if (*interrupt_pin > 0x2f && prefer_gpio && !checkKernelArg("-vi2c-force-apic")) {
-            // Kept as a fallback: attach() switches to it if VoodooGPIO cannot program the GPIO pad
-            apic_fallback_pin = *interrupt_pin;
-            IOLog("%s::%s APIC interrupt pin 0x%x is above 0x2f, trying the GPIO interrupt first (-vi2c-force-apic to use APIC)\n", getName(), acpi_device->getName(), *interrupt_pin);
-            return kIOReturnUnsupported;
-        }
-        /*
-         * Accept APIC pins above 0x2f as well. On some machines (e.g. Dell Comet Lake-U,
-         * Alps touchpad on GPP_B3 / IRQ 0x33) the BIOS fully locks the pad configuration
-         * (PADCFGLOCK) for direct IOxAPIC routing with RXINV = 0, so VoodooGPIO cannot set
-         * the pad polarity for GPIO interrupts and the line storms while idle. The APIC
-         * route the BIOS set up works on those machines, so try it instead of refusing it.
-         */
-        has_apic_interrupts = true;
-        if (*interrupt_pin <= 0x2f)
-            IOLog("%s::%s Found valid APIC interrupt pin (0x%x)\n", getName(), acpi_device->getName(), *interrupt_pin);
-        else
-            IOLog("%s::%s Using APIC interrupt pin above 0x2f (0x%x)\n", getName(), acpi_device->getName(), *interrupt_pin);
-        return kIOReturnSuccess;
+    const bool have_pin = (interrupt_array = OSDynamicCast(OSArray, acpi_device->getProperty(gIOInterruptSpecifiersKey))) &&
+                          (interrupt_data = OSDynamicCast(OSData, interrupt_array->getObject(0))) &&
+                          (interrupt_pin = reinterpret_cast<const UInt16*>(interrupt_data->getBytesNoCopy(0, sizeof(UInt16))));
+    const UInt16 pin = have_pin ? *interrupt_pin : 0;
+
+    // What to do with the pin is decided in VoodooI2CIrqPolicy.c
+    const vi2c_apic_decision decision = vi2c_irq_decide_apic(have_pin, pin, prefer_gpio, checkKernelArg("-vi2c-force-apic"));
+
+    switch (decision.verdict) {
+        case VI2C_APIC_DEFERRED:
+            apic_fallback_pin = decision.apic_fallback_pin;
+            IOLog("%s::%s APIC interrupt pin 0x%x is above 0x2f, trying the GPIO interrupt first (-vi2c-force-apic to use APIC)\n", getName(), acpi_device->getName(), pin);
+            break;
+        case VI2C_APIC_VALID:
+            IOLog("%s::%s Found valid APIC interrupt pin (0x%x)\n", getName(), acpi_device->getName(), pin);
+            break;
+        case VI2C_APIC_HIGH_PIN_USED:
+            // On some machines (e.g. Dell Comet Lake-U, Alps touchpad on GPP_B3 / IRQ 0x33) the BIOS fully locks
+            // the pad configuration (PADCFGLOCK) for direct IOxAPIC routing with RXINV = 0, so VoodooGPIO cannot
+            // set the pad polarity for GPIO interrupts and the line storms while idle. The APIC route the BIOS
+            // set up works on those machines, so it is accepted instead of refused.
+            IOLog("%s::%s Using APIC interrupt pin above 0x2f (0x%x)\n", getName(), acpi_device->getName(), pin);
+            break;
+        case VI2C_APIC_NONE:
+        default:
+            break;
     }
-    return kIOReturnUnsupported;
+
+    if (!decision.use_apic)
+        return kIOReturnUnsupported;
+    has_apic_interrupts = true;
+    return kIOReturnSuccess;
 }
 
 IOReturn VoodooI2CDeviceNub::getDeviceResources() {
     VoodooI2CACPIResourcesParser crs_parser, dsm_parser, resource_parser;
+    vi2c_acpi_init(&crs_parser);
+    vi2c_acpi_init(&dsm_parser);
+    vi2c_acpi_init(&resource_parser);
 
     parseResourcesCRS(&crs_parser);
     parseResourcesDSM(&dsm_parser);
 
-    if (!crs_parser.found_i2c && !dsm_parser.found_i2c) {
+    const vi2c_res_choice choice = vi2c_irq_select_resources(crs_parser.found_i2c, dsm_parser.found_i2c, dsm_parser.found_gpio_interrupts);
+
+    if (choice == VI2C_RES_NONE) {
         IOLog("%s::%s Could not find an I2C Serial Bus declaration\n", getName(), acpi_device->getName());
         return kIOReturnNotFound;
     }
 
-    bool use_crs_resources = true;
-
-    if (!crs_parser.found_i2c || (dsm_parser.found_i2c && dsm_parser.found_gpio_interrupts)) {
+    if (choice == VI2C_RES_DSM)
         IOLog("%s::%s Prefer resources from _DSM or XDSM method\n", getName(), acpi_device->getName());
-        use_crs_resources = false;
-    }
 
-    resource_parser = use_crs_resources ? crs_parser : dsm_parser;
+    resource_parser = choice == VI2C_RES_CRS ? crs_parser : dsm_parser;
 
     use_10bit_addressing = resource_parser.i2c_info.address_mode_10Bit;
     setProperty("addrWidth", use_10bit_addressing ? 10 : 7, 8);
@@ -271,15 +273,17 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
 
     pci_device = controller->nub->controller->physical_device.pci_device;
 
-    bool force_polling = checkKernelArg("-vi2c-force-polling");
-    force_polling = force_polling || ((pci_device != nullptr) && (pci_device->getProperty("force-polling") != nullptr));
+    const vi2c_gpio_decision gpio = vi2c_irq_decide_gpio(has_apic_interrupts,
+                                                         checkKernelArg("-vi2c-force-polling"),
+                                                         pci_device != nullptr && pci_device->getProperty("force-polling") != nullptr,
+                                                         resource_parser.found_gpio_interrupts);
 
-    if (force_polling) {
+    if (gpio.forced_polling) {
         IOLog("%s::%s Forced polling mode, skipping GPIO interrupts\n", getName(), acpi_device->getName());
         return kIOReturnSuccess;
     }
 
-    if (resource_parser.found_gpio_interrupts) {
+    if (gpio.use_gpio) {
         IOLog("%s::%s Found valid GPIO interrupts\n", getName(), acpi_device->getName());
 
         setProperty("gpioPin", resource_parser.gpio_interrupts.pin_number, 16);
@@ -290,7 +294,7 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
         gpio_irq = resource_parser.gpio_interrupts.irq_type;
     }
 
-    if (!has_apic_interrupts && !has_gpio_interrupts)
+    if (gpio.warn_polling)
         IOLog("%s::%s Warning: Could not find any APIC nor GPIO interrupts. Your chosen satellite will run in polling mode if implemented.\n", getName(), acpi_device->getName());
 
     return kIOReturnSuccess;
@@ -344,7 +348,7 @@ IOReturn VoodooI2CDeviceNub::getInterruptType(int source, int* interrupt_type) {
         // IOInterruptEventSource queries this before it registers its handler.
         if (!interrupt_type)
             return kIOReturnBadArgument;
-        *interrupt_type = (gpio_irq & IRQ_TYPE_LEVEL_MASK) ? kIOInterruptTypeLevel : kIOInterruptTypeEdge;
+        *interrupt_type = vi2c_irq_gpio_is_level(gpio_irq) ? kIOInterruptTypeLevel : kIOInterruptTypeEdge;
         return kIOReturnSuccess;
     } else {
         return acpi_device->getInterruptType(source, interrupt_type);

@@ -13,10 +13,12 @@
 		AC0955751F4ED4C50052E343 /* helpers.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0955731F4ED4C50052E343 /* helpers.cpp */; };
 		AC0955761F4ED4C50052E343 /* helpers.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0955741F4ED4C50052E343 /* helpers.hpp */; };
 		AC09557A1F4ED4F60052E343 /* linuxirq.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0955771F4ED4F60052E343 /* linuxirq.hpp */; };
-		AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.cpp */; };
-		AC09557C1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.hpp */; };
+		AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c in Sources */ = {isa = PBXBuildFile; fileRef = AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c */; };
+		AC09557C1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h in Headers */ = {isa = PBXBuildFile; fileRef = AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h */; };
 		AC0AD4581F3842800070A642 /* VoodooI2CDeviceNub.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */; };
 		AC0AD4591F3842800070A642 /* VoodooI2CDeviceNub.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */; };
+		D00FA53278D91DC3A13E2399 /* VoodooI2CIrqPolicy.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AB6A8BDC1C2240798D312F1 /* VoodooI2CIrqPolicy.h */; };
+		303E58DE722B02F9D544E105 /* VoodooI2CIrqPolicy.c in Sources */ = {isa = PBXBuildFile; fileRef = 0EDE84710F6EED18412962B7 /* VoodooI2CIrqPolicy.c */; };
 		AC0E75761F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0E75741F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp */; };
 		AC0E75771F69997B002268D0 /* VoodooI2CDigitiserTransducer.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0E75751F69997B002268D0 /* VoodooI2CDigitiserTransducer.hpp */; };
 		AC0E757A1F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0E75781F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp */; };
@@ -35,6 +37,8 @@
 		ACF810E91F3304720031A6F5 /* VoodooI2CControllerNub.hpp in Headers */ = {isa = PBXBuildFile; fileRef = ACF810E71F3304720031A6F5 /* VoodooI2CControllerNub.hpp */; };
 		ACFCBA901F33644D00F9B59C /* VoodooI2CControllerDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ACFCBA8E1F33644D00F9B59C /* VoodooI2CControllerDriver.cpp */; };
 		ACFCBA911F33644D00F9B59C /* VoodooI2CControllerDriver.hpp in Headers */ = {isa = PBXBuildFile; fileRef = ACFCBA8F1F33644D00F9B59C /* VoodooI2CControllerDriver.hpp */; };
+		BDF8C3E8DD111E2E08ACAF86 /* DWI2CCore.h in Headers */ = {isa = PBXBuildFile; fileRef = 8388743AED864247DAAF9CF2 /* DWI2CCore.h */; };
+		E02CD4B16FC562C42E8047EA /* DWI2CCore.c in Sources */ = {isa = PBXBuildFile; fileRef = 4B7E8B9C5D610267B1AA9009 /* DWI2CCore.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -155,12 +159,14 @@
 		AC0955731F4ED4C50052E343 /* helpers.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = helpers.cpp; path = ../../Dependencies/helpers.cpp; sourceTree = "<group>"; };
 		AC0955741F4ED4C50052E343 /* helpers.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = helpers.hpp; path = ../../Dependencies/helpers.hpp; sourceTree = "<group>"; };
 		AC0955771F4ED4F60052E343 /* linuxirq.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = linuxirq.hpp; path = ../../Dependencies/VoodooI2CACPIResourcesParser/linuxirq.hpp; sourceTree = "<group>"; };
-		AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CACPIResourcesParser.cpp; path = ../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.cpp; sourceTree = "<group>"; };
-		AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CACPIResourcesParser.hpp; path = ../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.hpp; sourceTree = "<group>"; };
+		AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = VoodooI2CACPIResourcesParser.c; path = ../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c; sourceTree = "<group>"; };
+		AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = VoodooI2CACPIResourcesParser.h; path = ../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.h; sourceTree = "<group>"; };
 		AC09558A1F4EE10C0052E343 /* VoodooGPIO.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VoodooGPIO.xcodeproj; path = ../../Dependencies/VoodooGPIO/VoodooGPIO.xcodeproj; sourceTree = "<group>"; };
 		AC0A265A1F35F7FB00122252 /* VoodooI2CControllerConstants.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CControllerConstants.hpp; path = VoodooI2CController/VoodooI2CControllerConstants.hpp; sourceTree = "<group>"; };
 		AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CDeviceNub.cpp; path = VoodooI2CDevice/VoodooI2CDeviceNub.cpp; sourceTree = "<group>"; };
 		AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CDeviceNub.hpp; path = VoodooI2CDevice/VoodooI2CDeviceNub.hpp; sourceTree = "<group>"; };
+		8AB6A8BDC1C2240798D312F1 /* VoodooI2CIrqPolicy.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = VoodooI2CIrqPolicy.h; path = VoodooI2CDevice/VoodooI2CIrqPolicy.h; sourceTree = "<group>"; };
+		0EDE84710F6EED18412962B7 /* VoodooI2CIrqPolicy.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = VoodooI2CIrqPolicy.c; path = VoodooI2CDevice/VoodooI2CIrqPolicy.c; sourceTree = "<group>"; };
 		AC0E75741F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CDigitiserTransducer.cpp; path = "../../Multitouch Support/VoodooI2CDigitiserTransducer.cpp"; sourceTree = "<group>"; };
 		AC0E75751F69997B002268D0 /* VoodooI2CDigitiserTransducer.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CDigitiserTransducer.hpp; path = "../../Multitouch Support/VoodooI2CDigitiserTransducer.hpp"; sourceTree = "<group>"; };
 		AC0E75781F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CDigitiserStylus.cpp; path = "../../Multitouch Support/VoodooI2CDigitiserStylus.cpp"; sourceTree = "<group>"; };
@@ -197,6 +203,8 @@
 		ACF810E71F3304720031A6F5 /* VoodooI2CControllerNub.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CControllerNub.hpp; path = VoodooI2CController/VoodooI2CControllerNub.hpp; sourceTree = "<group>"; };
 		ACFCBA8E1F33644D00F9B59C /* VoodooI2CControllerDriver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CControllerDriver.cpp; path = VoodooI2CController/VoodooI2CControllerDriver.cpp; sourceTree = "<group>"; };
 		ACFCBA8F1F33644D00F9B59C /* VoodooI2CControllerDriver.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CControllerDriver.hpp; path = VoodooI2CController/VoodooI2CControllerDriver.hpp; sourceTree = "<group>"; };
+		8388743AED864247DAAF9CF2 /* DWI2CCore.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = DWI2CCore.h; path = VoodooI2CController/DWI2CCore.h; sourceTree = "<group>"; };
+		4B7E8B9C5D610267B1AA9009 /* DWI2CCore.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = DWI2CCore.c; path = VoodooI2CController/DWI2CCore.c; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -271,8 +279,8 @@
 			isa = PBXGroup;
 			children = (
 				AC0955771F4ED4F60052E343 /* linuxirq.hpp */,
-				AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.cpp */,
-				AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.hpp */,
+				AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c */,
+				AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h */,
 			);
 			name = VoodooI2CACPIResourcesParser;
 			sourceTree = "<group>";
@@ -290,6 +298,8 @@
 			children = (
 				AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */,
 				AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */,
+				8AB6A8BDC1C2240798D312F1 /* VoodooI2CIrqPolicy.h */,
+				0EDE84710F6EED18412962B7 /* VoodooI2CIrqPolicy.c */,
 			);
 			name = "VoodooI2C Device";
 			sourceTree = "<group>";
@@ -372,6 +382,8 @@
 				ACFCBA8E1F33644D00F9B59C /* VoodooI2CControllerDriver.cpp */,
 				ACFCBA8F1F33644D00F9B59C /* VoodooI2CControllerDriver.hpp */,
 				AC0A265A1F35F7FB00122252 /* VoodooI2CControllerConstants.hpp */,
+				8388743AED864247DAAF9CF2 /* DWI2CCore.h */,
+				4B7E8B9C5D610267B1AA9009 /* DWI2CCore.c */,
 			);
 			name = "VoodooI2C Controller";
 			sourceTree = "<group>";
@@ -438,16 +450,18 @@
 				AC0E757B1F69ACEE002268D0 /* VoodooI2CDigitiserStylus.hpp in Headers */,
 				ACF810E91F3304720031A6F5 /* VoodooI2CControllerNub.hpp in Headers */,
 				ACFCBA911F33644D00F9B59C /* VoodooI2CControllerDriver.hpp in Headers */,
+				BDF8C3E8DD111E2E08ACAF86 /* DWI2CCore.h in Headers */,
 				AC4954521F31E91D0040E11F /* VoodooI2CPCIController.hpp in Headers */,
 				AC0955761F4ED4C50052E343 /* helpers.hpp in Headers */,
 				ACD09F041F756B7800E9829A /* VoodooI2CMultitouchInterface.hpp in Headers */,
 				AC0AD4591F3842800070A642 /* VoodooI2CDeviceNub.hpp in Headers */,
+				D00FA53278D91DC3A13E2399 /* VoodooI2CIrqPolicy.h in Headers */,
 				ACD86D922151BF5600C474A9 /* VoodooI2CNativeEngine.hpp in Headers */,
 				AC015C481F32345500516383 /* VoodooI2CACPIController.hpp in Headers */,
 				AC09557A1F4ED4F60052E343 /* linuxirq.hpp in Headers */,
 				AC6268951F2F6CF1000CBF2D /* VoodooI2CController.hpp in Headers */,
 				ACF6CF121F7587E5001CAAEE /* VoodooI2CMultitouchEngine.hpp in Headers */,
-				AC09557C1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.hpp in Headers */,
+				AC09557C1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -661,13 +675,15 @@
 				AC0E757A1F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp in Sources */,
 				AC0E75761F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp in Sources */,
 				AC0AD4581F3842800070A642 /* VoodooI2CDeviceNub.cpp in Sources */,
+				303E58DE722B02F9D544E105 /* VoodooI2CIrqPolicy.c in Sources */,
 				ACF810E81F3304720031A6F5 /* VoodooI2CControllerNub.cpp in Sources */,
 				AC6268941F2F6CF1000CBF2D /* VoodooI2CController.cpp in Sources */,
-				AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.cpp in Sources */,
+				AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c in Sources */,
 				AC015C471F32345500516383 /* VoodooI2CACPIController.cpp in Sources */,
 				ACF6CF111F7587E5001CAAEE /* VoodooI2CMultitouchEngine.cpp in Sources */,
 				ACD09F031F756B7800E9829A /* VoodooI2CMultitouchInterface.cpp in Sources */,
 				ACFCBA901F33644D00F9B59C /* VoodooI2CControllerDriver.cpp in Sources */,
+				E02CD4B16FC562C42E8047EA /* DWI2CCore.c in Sources */,
 				AC4954511F31E91D0040E11F /* VoodooI2CPCIController.cpp in Sources */,
 				AC0955751F4ED4C50052E343 /* helpers.cpp in Sources */,
 				ACD86D912151BF5600C474A9 /* VoodooI2CNativeEngine.cpp in Sources */,

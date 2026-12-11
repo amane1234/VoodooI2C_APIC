@@ -15,49 +15,16 @@
 #include <IOKit/acpi/IOACPIPlatformDevice.h>
 
 #include "VoodooI2CControllerConstants.hpp"
+#include "DWI2CCore.h"
 #include "VoodooI2CControllerNub.hpp"
 #include "../VoodooI2CDevice/VoodooI2CDeviceNub.hpp"
 #include "../../../Dependencies/helpers.hpp"
 
-typedef struct {
-    UInt16 address;
-    UInt8* buffer;
-    UInt16 flags;
-    UInt16 length;
-} VoodooI2CControllerBusMessage;
-
-typedef struct {
-    UInt32 ss_hcnt;
-    UInt32 fs_hcnt;
-    UInt32 ss_lcnt;
-    UInt32 fs_lcnt;
-    UInt32 sda_hold;
-} VoodooI2CControllerBusConfig;
-
-typedef struct {
-    UInt32 abort_source;
-    VoodooI2CControllerBusConfig acpi_config;
-    bool awake;
-    UInt32 bus_config;
-    int command_error;
-    bool command_complete = false;
-    UInt32 functionality;
-    VoodooI2CControllerBusMessage* messages;
-    int message_error;
-    int message_number;
-    int message_read_index;
-    int message_write_index;
-    const char* name;
-    UInt32 receive_buffer_length;
-    UInt8* receive_buffer;
-    UInt receive_fifo_depth;
-    int receive_outstanding;
-    UInt status;
-    UInt32 transaction_buffer_length;
-    UInt8* transaction_buffer;
-    UInt32 transaction_fifo_depth;
-    bool access_intr_mask_workaround;
-} VoodooI2CControllerBusDevice;
+/* The transfer engine itself is plain C (DWI2CCore.c); these are its types under the names this driver
+ * has always used. */
+typedef dwi2c_message VoodooI2CControllerBusMessage;
+typedef dwi2c_bus_config VoodooI2CControllerBusConfig;
+typedef dwi2c_bus VoodooI2CControllerBusDevice;
 
 class VoodooI2CController;
 
@@ -147,6 +114,7 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
 
  private:
     IOCommandGate* command_gate;
+    static const struct dwi2c_ops core_ops;
     IOWorkLoop* work_loop = nullptr;
     IOLock* i2c_bus_lock = nullptr;
     bool is_interrupt_registered = false;
@@ -184,35 +152,12 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
 
     IOReturn setBusConfigProperties();
 
-    /* Prints an error message when the bus reports a transaction error */
-
-    void handleAbortI2C();
-
     /* Initialises the bus by writing in configuration values
      *
      * @return *kIOReturnSuccess* on successful initialisation, *kIOReturnError* otherwise
      */
 
     IOReturn initialiseBus();
-
-    /* Prepares the driver for an I2C transfer routine
-     * @messages The messages to be transferred
-     * @number   The number of messages
-     *
-     * This function prepares the driver for an I2C transfer routine by requesting the bus to start a transfer.
-     * The driver then spins the current thread using *IOCommandGate::commandSleep* until either:
-     *
-     * - The bus informs us that a successful transfer took place after calling <transferMessageToBus> in
-     *   <handleInterrupt>.<handleInterrupt>
-     * - The driver times out waiting for the bus to become ready.
-     * - The bus informs us that we cannot start a transfer due to an error.
-     *
-     * @return *kIOReturnSuccess* on successful preparation; *kIOReturnBusy* if the bus is busy;
-     * *kIOReturnTimeout* if the driver timed out waiting for the bus to become ready; *kIOReturnDeviceBusy*
-     * otherwise
-     */
-
-    IOReturn prepareTransferI2C(VoodooI2CControllerBusMessage* messages, int* number);
 
     /* Traverses the IOACPIPlane to find children and publishes `VoodooI2CDeviceNub` entries
      * into the IORegistry for matching
@@ -222,30 +167,7 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
 
     IOReturn publishNubs();
 
-    /* Determines what type of interrupt has fired
-     *
-     * @return *DW_IC_INT* status code
-     */
-
-    UInt32 readClearInterruptBits();
-
-    /* Reads an I2C message from the bus
-     *
-     * This function is called by <handleInterrupt> when the bus informs us that there is an I2C message
-     * waiting to be read.
-     */
-
-    void readFromBus();
-
     void releaseResources();
-
-    /* Requests the bus to prepare for an I2C transfer routine
-     *
-     * This function informs the bus that the driver would like to commence an I2C transfer routine. At this point
-     * we only inform the bus of the slave address and enable the bus.
-     */
-
-    void requestTransferI2C();
 
     /* Sets the power state of the bus
      * @whichState The power state the bus is expected to enter represented by either
@@ -286,20 +208,6 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
      */
 
     IOReturn transferI2CGated(VoodooI2CControllerBusMessage* messages, int* number);
-
-    /* Transfers an I2C message to the bus */
-
-    void transferMessageToBus();
-
-    /* Waits for the bus not to be busy
-     *
-     * This function spins the current thread by a hardcoded amount using *IODelay* until the bus states that it is
-     * ready.
-     *
-     * @return *kIOReturnSuccess* on success, *kIOReturnTimeout* otherwise
-     */
-
-    IOReturn waitBusNotBusyI2C();
 
     /* Register and enable the interrupt for I2C bus
      *
