@@ -355,13 +355,27 @@ IOWorkLoop* VoodooI2CDeviceNub::getWorkLoop(void) const {
     return work_loop;
 }
 
+IOCommandGate* VoodooI2CDeviceNub::retainGate() {
+    if (!gate_lock)
+        return nullptr;
+    IOLockLock(gate_lock);
+    IOCommandGate* gate = command_gate;
+    if (gate)
+        gate->retain();
+    IOLockUnlock(gate_lock);
+    return gate;
+}
+
 IOReturn VoodooI2CDeviceNub::readI2C(UInt8* values, UInt16 length) {
-    if (!command_gate)   // released in stop(); a satellite can still call in while terminating
+    IOCommandGate* gate = retainGate();   // released in stop(); a satellite can still call in while terminating
+    if (!gate)
         return kIOReturnNotReady;
     // runAction like writeI2C()/writeReadI2C(): attemptAction failed right away whenever another transfer
     // held the gate (e.g. a feature report during touchpad setup or wake), dropping the input report or
     // the reset acknowledgement
-    return command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::readI2CGated), values, &length);
+    IOReturn ret = gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::readI2CGated), values, &length);
+    gate->release();
+    return ret;
 }
 
 IOReturn VoodooI2CDeviceNub::readI2CGated(UInt8* values, UInt16* length) {
@@ -394,10 +408,18 @@ IOReturn VoodooI2CDeviceNub::registerInterrupt(int source, OSObject *target, IOI
 }
 
 void VoodooI2CDeviceNub::releaseResources() {
-    if (command_gate) {
-        command_gate->disable();
-        work_loop->removeEventSource(command_gate);
-        OSSafeReleaseNULL(command_gate);
+    IOCommandGate* gate = nullptr;
+    if (gate_lock)
+        IOLockLock(gate_lock);
+    gate = command_gate;
+    command_gate = nullptr;   // new callers now get kIOReturnNotReady from retainGate()
+    if (gate_lock)
+        IOLockUnlock(gate_lock);
+    if (gate) {
+        gate->disable();
+        if (work_loop)
+            work_loop->removeEventSource(gate);
+        gate->release();   // calls that already hold a reference finish on their own
     }
 
     OSSafeReleaseNULL(work_loop);
@@ -405,6 +427,10 @@ void VoodooI2CDeviceNub::releaseResources() {
 
 void VoodooI2CDeviceNub::free() {
     OSSafeReleaseNULL(gpio_controller);
+    if (gate_lock) {
+        IOLockFree(gate_lock);
+        gate_lock = nullptr;
+    }
     super::free();
 }
 
@@ -416,6 +442,12 @@ bool VoodooI2CDeviceNub::start(IOService* provider) {
 
     if (!work_loop) {
         IOLog("%s Could not get work loop\n", getName());
+        goto exit;
+    }
+
+    gate_lock = IOLockAlloc();
+    if (!gate_lock) {
+        IOLog("%s Could not allocate lock\n", getName());
         goto exit;
     }
 
@@ -452,9 +484,12 @@ IOReturn VoodooI2CDeviceNub::unregisterInterrupt(int source) {
 }
 
 IOReturn VoodooI2CDeviceNub::writeI2C(UInt8 *values, UInt16 length) {
-    if (!command_gate)
+    IOCommandGate* gate = retainGate();
+    if (!gate)
         return kIOReturnNotReady;
-    return command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::writeI2CGated), values, &length);
+    IOReturn ret = gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::writeI2CGated), values, &length);
+    gate->release();
+    return ret;
 }
 
 IOReturn VoodooI2CDeviceNub::writeI2CGated(UInt8* values, UInt16* length) {
@@ -474,9 +509,12 @@ IOReturn VoodooI2CDeviceNub::writeI2CGated(UInt8* values, UInt16* length) {
 }
 
 IOReturn VoodooI2CDeviceNub::writeReadI2C(UInt8 *write_buffer, UInt16 write_length, UInt8 *read_buffer, UInt16 read_length) {
-    if (!command_gate)
+    IOCommandGate* gate = retainGate();
+    if (!gate)
         return kIOReturnNotReady;
-    return command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::writeReadI2CGated), write_buffer, &write_length, read_buffer, &read_length);
+    IOReturn ret = gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::writeReadI2CGated), write_buffer, &write_length, read_buffer, &read_length);
+    gate->release();
+    return ret;
 }
 IOReturn VoodooI2CDeviceNub::writeReadI2CGated(UInt8* write_buffer, UInt16* write_length, UInt8* read_buffer, UInt16* read_length) {
     UInt16 read_flags = I2C_M_RD;

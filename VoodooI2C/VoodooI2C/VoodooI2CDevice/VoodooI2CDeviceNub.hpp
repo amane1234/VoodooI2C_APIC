@@ -233,6 +233,10 @@ class EXPORT VoodooI2CDeviceNub : public IOService {
  private:
     IOACPIPlatformDevice* acpi_device;
     IOCommandGate* command_gate;
+    // Guards the command_gate pointer against stop(): callers take a retained reference instead of using
+    // the member directly, so the gate cannot be released while a transfer is entering it.
+    IOLock* gate_lock = nullptr;
+    IOCommandGate* retainGate();
     VoodooI2CControllerDriver* controller;
     const char* controller_name;
     VoodooGPIO* gpio_controller;
