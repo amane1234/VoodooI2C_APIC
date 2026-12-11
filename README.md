@@ -136,6 +136,8 @@ bash ./scripts/apply_patches.sh
 xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C -configuration Release -sdk macosx CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build/Release" build
 ```
 
+`Dependencies/VoodooInput/<configuration>/VoodooInput.kext` has to exist for the configuration you build (the bootstrap script builds Debug and Release). The build stops with an error if it is missing, because a `VoodooI2C.kext` without VoodooInput loads but never creates a touchpad.
+
 The kexts are written to `build/Release/`. The GitHub Actions workflow (`.github/workflows/main.yml`, which applies the patches the same way) builds the same way on pushes to `main`.
 
 ## What is VoodooI2C?
