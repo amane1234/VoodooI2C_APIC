@@ -126,11 +126,17 @@ git clone --depth 1 https://github.com/acidanthera/MacKernelSDK.git
 src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
 ```
 
+Apply the VoodooGPIO patches from `Patches/` (wake re-programming and the pad-lock query). Without the second one the automatic switch to APIC for a locked GPIO pad cannot ask VoodooGPIO and keeps GPIO mode:
+
+```bash
+bash ./scripts/apply_patches.sh
+```
+
 ```bash
 xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C -configuration Release -sdk macosx CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build/Release" build
 ```
 
-The kexts are written to `build/Release/`. The GitHub Actions workflow (`.github/workflows/build.yml`) builds the same way on pushes to `main`.
+The kexts are written to `build/Release/`. The GitHub Actions workflow (`.github/workflows/main.yml`, which applies the patches the same way) builds the same way on pushes to `main`.
 
 ## What is VoodooI2C?
 

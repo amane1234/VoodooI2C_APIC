@@ -4,7 +4,7 @@ Patches for submodules that this fork does not have its own copy of. `scripts/ap
 
 ## VoodooGPIO-1-wake-reprogram.patch
 
-Re-programs GPIO interrupt pads after S3/S4 resume. Applies to VoodooGPIO `44fc744` (the submodule commit; same tree as the earlier `d415406`).
+Re-programs GPIO interrupt pads after S3/S4 resume. Applies to the VoodooGPIO commit the submodule points to (currently `fa247b0`); `scripts/apply_patches.sh` and CI check this on every build.
 
 On S3/S4 resume the BIOS runs before macOS and reprograms GPIO pads, often to its own defaults (for example ACPI ownership and APIC-routing polarity when the BIOS "Interrupt mode" setting is APIC). VoodooGPIO restored a snapshot taken at suspend, but:
 
@@ -33,7 +33,7 @@ VoodooI2C uses it when a device declares both an APIC pin above `0x2f` and a GPI
 ## Local build with the patches
 
 ```bash
-git clone --recursive -b gpio-wake-reprogram https://github.com/amane1234/VoodooI2C_APIC.git
+git clone --recursive -b main https://github.com/amane1234/VoodooI2C_APIC.git
 ```
 
 ```bash

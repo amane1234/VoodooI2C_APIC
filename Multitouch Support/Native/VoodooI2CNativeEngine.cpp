@@ -158,12 +158,16 @@ bool VoodooI2CNativeEngine::isForceClickEnabled() {
         OSObject* clicking = dict->getObject("Clicking");
         auto* clickingBool = OSDynamicCast(OSBoolean, clicking);
         auto* clickingNumber = OSDynamicCast(OSNumber, clicking);
+        // Recomputed on every lookup: a Clicking value that was off once must not keep Force Click off
+        // after the user turns it on again. Force Click stays off until ForceSuppressed says otherwise.
+        bool enabled = false;
         if ((clickingBool && !clickingBool->getValue()) ||
             (clickingNumber && !clickingNumber->unsigned64BitValue())) {
-            lastIsForceClickEnabled = false;
+            enabled = false;
         } else if (auto* suppressed = OSDynamicCast(OSBoolean, dict->getObject("ForceSuppressed"))) {
-            lastIsForceClickEnabled = !suppressed->getValue();
+            enabled = !suppressed->getValue();
         }
+        lastIsForceClickEnabled = enabled;
     }
     OSSafeReleaseNULL(preferences);
     return lastIsForceClickEnabled;

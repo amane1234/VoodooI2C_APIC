@@ -26,8 +26,6 @@ jobs:
     name: Kext Build (${{ matrix.configuration }})
     runs-on: macos-latest
     timeout-minutes: 60
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -36,12 +34,12 @@ jobs:
       JOB_TYPE: BUILD
     steps:
     - name: Checkout VoodooI2C
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         submodules: 'recursive'
         fetch-depth: 500
     - name: Checkout MacKernelSDK
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         repository: acidanthera/MacKernelSDK
         path: MacKernelSDK
@@ -76,27 +74,43 @@ jobs:
         test -n "$kext" || { echo "VoodooI2C.kext not found"; exit 1; }
         file "$kext/Contents/MacOS/VoodooI2C"
 
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: VoodooI2C-${{ matrix.configuration }}-${{ github.sha }}
+        path: build/Build/Products/*/*.zip
+        if-no-files-found: error
+        retention-days: 30
+
+  release:
+    name: Upload to Release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        fetch-depth: 500
+    - name: Fetch tags
+      run: git fetch --tags --recurse-submodules=no
     - name: Generate Release Description
-      if: github.event_name == 'release'
       run: |
         LAST_TAG=$(git describe --abbrev=0 --tags `git rev-list --tags --skip=1 --max-count=1`)
         LAST_TEN_COMMITS=$(git log --oneline --pretty=format:"%h - %s (%an)" ${LAST_TAG}..@ -n 10)
         NEW_LINES=$'\n\n\n'
         NUM_COMMITS="$(git rev-list ${LAST_TAG}..@ --count)"
         echo "Since the last release there have been ${NUM_COMMITS} commit(s). The descriptions for the first (at most) 10 of these are as follows${NEW_LINES}${LAST_TEN_COMMITS}" >> ./changelog.md
-
-    - uses: softprops/action-gh-release@v2
-      if: github.event_name == 'release'
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
-        files: build/Build/Products/*/*.zip
+        pattern: VoodooI2C-*-${{ github.sha }}
+        path: dist
+        merge-multiple: true
+    - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      with:
+        files: dist/*.zip
         body_path: ./changelog.md
-
-    - uses: actions/upload-artifact@v4
-      with:
-        name: VoodooI2C-${{ matrix.configuration }}-${{ steps.vars.outputs.sha_short }}
-        path: build/Build/Products/*/*.zip
-        if-no-files-found: error
-        retention-days: 30
 
   docs:
     name: Docs
@@ -104,16 +118,16 @@ jobs:
     timeout-minutes: 30
     steps:
     - name: Checkout VoodooI2C
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         submodules: 'recursive'
     - name: Checkout MacKernelSDK
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         repository: acidanthera/MacKernelSDK
         path: MacKernelSDK
     
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: '3.12'
         cache: 'pip'
@@ -129,7 +143,7 @@ jobs:
 
     - name: Package Documentation
       run: zip -r Docs.zip ./docs/*
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: VoodooI2C-Docs
         path: Docs.zip
@@ -154,16 +168,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout VoodooI2C
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: 'recursive'
       - name: Checkout MacKernelSDK
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: acidanthera/MacKernelSDK
           path: MacKernelSDK
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
           cache: 'pip'
