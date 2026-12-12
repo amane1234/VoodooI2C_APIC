@@ -127,8 +127,10 @@ git clone --depth 1 https://github.com/acidanthera/MacKernelSDK.git
 ```
 
 ```bash
-src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
+bash ./scripts/bootstrap_voodooinput.sh
 ```
+
+The script builds the amane1234 fork of VoodooInput at a pinned commit (Debug and Release) into `Dependencies/VoodooInput`; acidanthera's bootstrap would fetch their VoodooInput, without the fixes and the C core this branch is tested against.
 
 Apply the VoodooGPIO patches from `Patches/` (wake re-programming and the pad-lock query). Without the second one the automatic switch to APIC for a locked GPIO pad cannot ask VoodooGPIO and keeps GPIO mode:
 
@@ -140,7 +142,7 @@ bash ./scripts/apply_patches.sh
 xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C -configuration Release -sdk macosx CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build/Release" build
 ```
 
-`Dependencies/VoodooInput/<configuration>/VoodooInput.kext` has to exist for the configuration you build (the bootstrap script builds Debug and Release). The build stops with an error if it is missing, because a `VoodooI2C.kext` without VoodooInput loads but never creates a touchpad.
+`Dependencies/VoodooInput/<configuration>/VoodooInput.kext` has to exist for the configuration you build (`scripts/bootstrap_voodooinput.sh` builds Debug and Release). The build stops with an error if it is missing, because a `VoodooI2C.kext` without VoodooInput loads but never creates a touchpad.
 
 The kexts are written to `build/Release/`. The GitHub Actions workflow (`.github/workflows/main.yml`, which applies the patches the same way) builds the same way on pushes to `main`.
 

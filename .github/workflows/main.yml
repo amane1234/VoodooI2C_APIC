@@ -49,7 +49,7 @@ jobs:
 
     - name: VoodooInput Bootstrap
       run: |
-        src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
+        bash ./scripts/bootstrap_voodooinput.sh
 
     - name: Apply VoodooGPIO patches
       run: bash ./scripts/apply_patches.sh
@@ -136,7 +136,7 @@ jobs:
 
     - name: VoodooInput Bootstrap
       run: |
-        src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies
+        bash ./scripts/bootstrap_voodooinput.sh
     
     - name: Build Documentation
       run: bash ./scripts/build_doc.sh

@@ -35,7 +35,7 @@ VoodooI2C relies on certain packages to aid its build and deploy process. It is 
 VoodooI2C now uses MacKernelSDK from acidanthera to build all binaries. You will need to retrieve the latest version by performing `git clone https://github.com/acidanthera/MacKernelSDK` within the root of the VoodooI2C project.
 
 ### VoodooInput
-VoodooI2C depends on VoodooInput for multitouch handling. You will need to retrieve and build the latest versions of VoodooInput by running `src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/VoodooInput/master/VoodooInput/Scripts/bootstrap.sh) && eval "$src" && mv VoodooInput Dependencies`. Please run the command in the Git repository root, to ensure that the `VoodooInput` folder exists within the `Dependencies` folder.
+VoodooI2C depends on VoodooInput for multitouch handling. This branch uses the amane1234 fork (memory safety fixes, C core). Run `bash ./scripts/bootstrap_voodooinput.sh` in the Git repository root, after cloning MacKernelSDK there: it builds Debug and Release into `Dependencies/VoodooInput`.
 
 ### `cpplint`
 
