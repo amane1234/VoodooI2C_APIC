@@ -5,11 +5,12 @@
 //  Created by CoolStar on 8/15/17.
 //  Copyright © 2017 CoolStar. All rights reserved.
 //
-//  Port of the C++ parser. For a well-formed buffer the result is identical (Tests/ParserDiff.cpp compares the
-//  two on generated buffers). Differences are limited to input the C++ code read out of bounds on: a field
-//  that is not inside the buffer now ends or skips the descriptor instead of reading past the allocation, and
-//  the descriptors are walked in a loop instead of by recursion, so a long run of tiny descriptors cannot
-//  exhaust the kernel stack.
+//  Port of the C++ parser. For a buffer of large descriptors the result is identical (Tests/ParserDiff.cpp
+//  compares the two on generated buffers). Differences: a field that is not inside the buffer or its descriptor
+//  now ends or skips the descriptor instead of reading past the allocation or into the next descriptor; the
+//  descriptors are walked in a loop instead of by recursion, so a long run of tiny descriptors cannot exhaust
+//  the kernel stack; and small resources (IRQ, DMA, I/O, End Tag) are skipped by their own length instead of
+//  being read as large ones, which lost the walk behind them.
 //
 
 #include <string.h>
@@ -147,17 +148,33 @@ static void parse_gpio(VoodooI2CACPIResourcesParser* p, const uint8_t* res, uint
 void vi2c_acpi_parse(VoodooI2CACPIResourcesParser* parser, const uint8_t* res, uint32_t size) {
     uint64_t offset = 0;
 
-    /* Every descriptor is treated as a large resource: opcode, 16-bit length, then the data. */
     while (offset < size) {
+        const uint8_t opcode = res[offset];
+
+        if (!(opcode & 0x80)) {
+            /* Small resource: bits 6:3 are the type, bits 2:0 the number of data bytes that follow the tag.
+               Treating it as a large one (3-byte header, 16-bit length) made the walk lose its place at the
+               first IRQ, DMA or I/O descriptor and skip the I2C and GPIO descriptors behind it. */
+            if ((opcode >> 3) == 0x0F)   /* End Tag */
+                return;
+            offset += (uint64_t) (opcode & 7) + 1;
+            continue;
+        }
+
+        /* Large resource: tag, 16-bit length, then the data */
         if ((uint64_t) size - offset < 3)
             return;
-        uint8_t opcode = res[offset];
-        uint16_t len = rd16(res + offset + 1);
+        const uint16_t len = rd16(res + offset + 1);
+        uint64_t end = offset + 3 + (uint64_t) len;
+        if (end > size)
+            end = size;   /* a truncated last descriptor is read as far as it goes */
 
+        /* The fields of a descriptor must lie inside the descriptor: reading into the next one gives a pin
+           number or an address that belongs to something else. */
         if (opcode == 0x8c)
-            parse_gpio(parser, res, (uint32_t) offset, size);
+            parse_gpio(parser, res, (uint32_t) offset, (uint32_t) end);
         if (opcode == 0x8e)
-            parse_serial_bus(parser, res, (uint32_t) offset, size);
+            parse_serial_bus(parser, res, (uint32_t) offset, (uint32_t) end);
 
         offset += (uint64_t) len + 3;
     }

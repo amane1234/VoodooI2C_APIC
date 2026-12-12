@@ -91,8 +91,11 @@ bool VoodooI2CPCIController::start(IOService* provider) {
 
     physical_device.pci_device = OSDynamicCast(IOPCIDevice, provider);
 
+    // Once the base class started, a failure here has to undo it: the provider is open and retained, the power
+    // management registration is in place, and stop() is not called for a start() that returned false.
     if (getACPIDevice() != kIOReturnSuccess) {
         IOLog("%s::%s Could not get ACPI device for PCI provider\n", getName(), physical_device.name);
+        super::stop(provider);
         return false;
     }
 
@@ -100,6 +103,8 @@ bool VoodooI2CPCIController::start(IOService* provider) {
 
     if (mapMemory() != kIOReturnSuccess) {
         IOLog("%s::%s Could not map memory\n", getName(), physical_device.name);
+        OSSafeReleaseNULL(physical_device.acpi_device);
+        super::stop(provider);
         return false;
     }
 
@@ -107,6 +112,8 @@ bool VoodooI2CPCIController::start(IOService* provider) {
 
     if (publishNub() != kIOReturnSuccess) {
         IOLog("%s::%s Could not publish nub\n", getName(), physical_device.name);
+        OSSafeReleaseNULL(physical_device.acpi_device);
+        super::stop(provider);
         return false;
     }
 
@@ -116,6 +123,7 @@ bool VoodooI2CPCIController::start(IOService* provider) {
 }
 
 void VoodooI2CPCIController::stop(IOService* provider) {
-    OSSafeReleaseNULL(physical_device.acpi_device);
+    // The nub and the controller driver below it still use the ACPI device while they stop
     super::stop(provider);
+    OSSafeReleaseNULL(physical_device.acpi_device);
 }

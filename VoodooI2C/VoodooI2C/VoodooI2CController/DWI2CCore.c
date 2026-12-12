@@ -470,6 +470,20 @@ static void log_abort(dwi2c_bus* bus) {
     LOG("I2C Transaction error: 0x%08x - aborting", bus->abort_source);
 }
 
+/* The message list lives on the caller's stack. Once the bus is disabled nothing may walk it any more: an interrupt
+ * that arrives late (shared line, a stuck status bit) would otherwise read and write through a dangling pointer,
+ * and with write index != message count it would keep TX_EMPTY enabled and storm. */
+static void dwi2c_forget_messages(dwi2c_bus* bus) {
+    bus->messages = NULL;
+    bus->message_number = 0;
+    bus->message_write_index = 0;
+    bus->message_read_index = 0;
+    bus->transaction_buffer = NULL;
+    bus->transaction_buffer_length = 0;
+    bus->receive_buffer = NULL;
+    bus->receive_buffer_length = 0;
+}
+
 dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int* number) {
     bool timed_out = false;
 
@@ -496,7 +510,7 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
      *
      * The interrupt handler can complete the transfer before this thread reaches the sleep. Its
      * wakeup was then lost and every such transfer waited the full second and failed, i.e. a touchpad
-     * stall. Check the completion flag and sleep in 10 ms slices, so a lost wakeup costs at most 10 ms.
+     * stall. Check the completion flag and sleep in short slices (DWI2C_WAIT_SLICE_NS), so a lost wakeup costs at most one slice.
      * The sleep is uninterruptible: an interrupted sleep used to be treated like a completed transfer.
      */
     const uint64_t deadline = bus->ops->now_ns(bus->ctx) + 1000000000ull;
@@ -506,7 +520,7 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
             timed_out = true;
             break;
         }
-        uint64_t slice = 10000000ull;
+        uint64_t slice = DWI2C_WAIT_SLICE_NS;
         if (now + slice > deadline)
             slice = deadline - now;
         bus->ops->sleep_slice(bus->ctx, slice);
@@ -515,6 +529,7 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
     if (timed_out) {
         LOG("Timeout waiting for bus to accept transfer request", 0);
         (void) dwi2c_init_bus(bus);
+        dwi2c_forget_messages(bus);
         return DWI2C_TIMEOUT;
     }
 
@@ -527,6 +542,7 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
      * handle them correctly yet.
      */
     (void) dwi2c_toggle_bus_state(bus, false);
+    dwi2c_forget_messages(bus);
 
     if (bus->message_error)
         return DWI2C_ERROR;

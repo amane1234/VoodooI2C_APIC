@@ -166,6 +166,35 @@ bool ref_stable(const Bytes& in, Result* out) {
     return a == b && a == c && a == d;
 }
 
+// The buffers on which the original and the C parser are required to agree: only large descriptors, the fields
+// of each inside the descriptor (or the buffer ends first), an End Tag only as the very last two bytes. The C
+// parser deliberately differs elsewhere (small resources are skipped by their length, fields may not reach into
+// the next descriptor); test_new_semantics() pins those down.
+bool shared_domain(const Bytes& b) {
+    const uint64_t size = b.size();
+    uint64_t off = 0;
+    while (off < size) {
+        const uint8_t op = b[off];
+        if (!(op & 0x80))
+            return op == 0x79 && off + 2 == size;
+        if (size - off < 3)
+            return true;
+        const uint64_t len = b[off + 1] | (b[off + 2] << 8);
+        const uint64_t end = off + 3 + len > size ? size : off + 3 + len;
+        if (op == 0x8e && end != size && end < off + 18)
+            return false;
+        if (op == 0x8c && end != size) {
+            if (end < off + 16)
+                return false;
+            const uint64_t pin = b[off + 14] | (b[off + 15] << 8);
+            if (off + pin + 2 > end)
+                return false;
+        }
+        off += len + 3;
+    }
+    return true;
+}
+
 Bytes generate(Rng& rng) {
     Bytes b;
     int n = static_cast<int>(rng.below(6));
@@ -273,6 +302,49 @@ void test_many_small_descriptors() {
     CHECK(r.found_i2c && r.address == 0x33);
 }
 
+// Behaviour that differs from the original on purpose
+void test_new_semantics() {
+    // A small resource (IRQ, tag 0x23 + 3 data bytes; I/O port, tag 0x47 + 7) before the I2C descriptor: the
+    // original read it as a large descriptor with a 16-bit length and lost its place
+    Bytes crs{0x23, 0x00, 0x04, 0x18};
+    append(crs, Bytes{0x47, 0x01, 0x60, 0x00, 0x60, 0x00, 0x01, 0x04});
+    append(crs, i2c_descriptor(0x2C, 400000, false, 0, "\\_SB.PCI0.I2C1"));
+    append(crs, gpio_descriptor(0, 0x2A, 0, 0x04, 1));
+    append(crs, end_tag());
+    Result r = run_c(crs);
+    CHECK(r.found_i2c && r.address == 0x2C && r.speed == 400000);
+    CHECK(r.found_gpio_int && r.gi_pin == 0x2A);
+
+    // nothing behind the End Tag counts
+    Bytes tail = end_tag();
+    append(tail, i2c_descriptor(0x2C, 400000, false, 0, "I2C1"));
+    r = run_c(tail);
+    CHECK(!r.found_i2c);
+
+    // an End Tag with its checksum byte missing, and a small descriptor cut short, end the walk without a read past the end
+    r = run_c(Bytes{0x79});
+    CHECK(!r.found_i2c);
+    r = run_c(Bytes{0x47, 0x01});
+    CHECK(!r.found_i2c);
+
+    // an I2C descriptor whose length is too short for its address does not take the next descriptor's bytes
+    Bytes shortlen = i2c_descriptor(0x2C, 400000, false, 0, "I2C1");
+    shortlen[1] = 0x09;   // the length covers revision .. type specific revision only
+    shortlen[2] = 0x00;
+    r = run_c(shortlen);
+    CHECK(!r.found_i2c);
+
+    // a pin table that starts beyond the descriptor is ignored, even if the bytes exist in the buffer
+    Bytes gp = gpio_descriptor(0, 0x2A, 0, 0x04, 1);
+    gp.resize(gp.size() + 8, 0x11);
+    r = run_c(gp);
+    CHECK(r.found_gpio_int && r.gi_pin == 0x2A);
+    gp[14] = static_cast<uint8_t>(gp.size() - 3);   // pin table offset past the end of the descriptor
+    gp[15] = 0;
+    r = run_c(gp);
+    CHECK(!r.found_gpio_int);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -282,13 +354,15 @@ int main(int argc, char** argv) {
 
     test_known_buffers();
     test_truncation();
+    test_new_semantics();
     test_many_small_descriptors();
 
-    unsigned long compared = 0, skipped = 0, found_i2c = 0, found_gpio = 0, found_io = 0;
+    unsigned long compared = 0, skipped = 0, new_semantics = 0, found_i2c = 0, found_gpio = 0, found_io = 0;
     for (unsigned long i = 0; i < total; i++) {
         Bytes in = generate(rng);
         Result c = run_c(in);
         Result r;
+        if (!shared_domain(in)) { new_semantics++; continue; }
         if (!ref_stable(in, &r)) { skipped++; continue; }
         compared++;
         if (!(c == r)) {
@@ -304,10 +378,10 @@ int main(int argc, char** argv) {
         found_gpio += r.found_gpio_int;
         found_io += r.found_gpio_io;
     }
-    printf("%lu buffers compared with the reference (%lu skipped: the original read past the end), seed %llu\n",
-           compared, skipped, (unsigned long long) seed);
+    printf("%lu buffers compared with the reference (%lu skipped: the original read past the end, %lu: new semantics), seed %llu\n",
+           compared, skipped, new_semantics, (unsigned long long) seed);
     printf("  with an I2C slave %lu, with a GpioInt %lu, with a GpioIo %lu\n", found_i2c, found_gpio, found_io);
-    if (total >= 10000 && (compared < total / 2 || !found_i2c || !found_gpio || !found_io)) {
+    if (total >= 10000 && (compared < total / 5 || !found_i2c || !found_gpio || !found_io)) {
         fprintf(stderr, "generator did not reach the interesting cases\n");
         failures++;
     }

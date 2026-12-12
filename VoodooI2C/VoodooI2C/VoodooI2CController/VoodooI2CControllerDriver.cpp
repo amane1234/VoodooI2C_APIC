@@ -238,11 +238,15 @@ void VoodooI2CControllerDriver::releaseResources() {
 
     if (i2c_bus_lock) {
         IOLockFree(i2c_bus_lock);
+        i2c_bus_lock = nullptr;   // a late setPowerState() or transfer sees "no lock" instead of freed memory
     }
 }
 
 IOReturn VoodooI2CControllerDriver::setPowerState(unsigned long whichState, IOService *whatDevice) {
     if (whatDevice != this)
+        return kIOPMAckImplied;
+
+    if (!i2c_bus_lock)
         return kIOPMAckImplied;
 
     // Ensure we are not in the middle of a i2c session.
@@ -264,8 +268,13 @@ IOReturn VoodooI2CControllerDriver::setPowerState(unsigned long whichState, IOSe
                 ret = startI2CInterrupt();
             }
             bus_device.awake = ret == kIOReturnSuccess;
-            if (!bus_device.awake)
+            if (!bus_device.awake) {
                 IOLog("%s::%s Controller wake failed: 0x%x\n", getName(), bus_device.name, ret);
+                // Do not leave the half woken controller enabled and registered: with awake false every transfer
+                // is refused anyway, and the next wake would find the interrupt still registered
+                toggleBusState(kVoodooI2CStateOff);
+                stopI2CInterrupt();
+            }
         }
     }
     IOLockUnlock(i2c_bus_lock);
@@ -342,9 +351,10 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
 
     return true;
 exit:
-    releaseResources();
+    // Power management first: setPowerState() uses the bus lock that releaseResources() frees
     if (pm_initialised)
         PMstop();
+    releaseResources();
     return false;
 }
 
@@ -364,9 +374,10 @@ void VoodooI2CControllerDriver::stop(IOService* provider) {
         toggleBusState(kVoodooI2CStateOff);
     }
 
-    releaseResources();
-
+    // PMstop() first: a setPowerState() call still in flight takes the bus lock, which releaseResources() frees
     PMstop();
+
+    releaseResources();
 
     super::stop(provider);
 }
@@ -381,7 +392,7 @@ void VoodooI2CControllerDriver::toggleInterrupts(VoodooI2CState enabled) {
 }
 
 IOReturn VoodooI2CControllerDriver::transferI2C(VoodooI2CControllerBusMessage* messages, int number) {
-    if (!command_gate) {
+    if (!command_gate || !i2c_bus_lock) {
         return kIOReturnNotReady;
     }
     IOLockLock(i2c_bus_lock);

@@ -25,6 +25,9 @@ struct VoodooI2CControllerPhysicalDevice {
     const char* name;
     IOPCIDevice* pci_device;
     IOMemoryMap* mmap;
+    // The mapping's base address, kept next to the map: every register access used to ask the IOMemoryMap for it
+    // (a virtual call, about 40 times per transfer). Cleared before the map is released.
+    volatile UInt8* mmio = nullptr;
     IOService* provider;
 };
 

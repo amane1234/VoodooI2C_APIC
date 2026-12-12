@@ -37,3 +37,11 @@ libFuzzer needs clang with its runtime: on Linux `clang` and `libclang-rt-dev`, 
 ## Behavior that is deliberately unchanged
 
 The ported engine is a move, not a rewrite: the register access sequence is identical to the C++ it replaces, including its known limits (a STOP before all messages are written ends the transfer with an error; the whole message list must use one address). The parser treats every descriptor as a large resource, as before.
+
+## Where the C code deliberately differs from the code it replaced
+
+The differential tests require identical behaviour, with these exceptions (each is stated in the reference or the test that covers it):
+
+- **Transfer wait slice (DWI2CCore.c).** The sleep slice of a transfer is 2 ms (`DWI2C_WAIT_SLICE_NS`), was 10 ms. An interrupt that completes a transfer between the completion check and the sleep loses its wakeup; the slice is the stall that costs. `DWReference.hpp` uses the same slice.
+- **Message list forgotten after a transfer (DWI2CCore.c).** The list is on the caller's stack. After a transfer ended (or timed out) the bus kept pointing at it, so a late interrupt walked a dangling pointer. `DWReference.hpp` clears the same fields.
+- **Small ACPI resources (VoodooI2CACPIResourcesParser.c).** IRQ, DMA, I/O and End Tag descriptors are skipped by their own length; the original read them as large descriptors and lost its place. Fields of an I2C or GPIO descriptor must lie inside the descriptor. `ParserDiff.cpp` compares only buffers on which both parsers must agree (`shared_domain()`) and pins the rest down in `test_new_semantics()`.

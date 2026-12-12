@@ -29,21 +29,28 @@ bool VoodooI2CDeviceNub::attach(IOService* provider, IOService* child) {
     setProperty("acpi-device", child);
     acpi_device = OSDynamicCast(IOACPIPlatformDevice, child);
 
+    // super::attach() succeeded, so a failure below has to detach again: the caller never detaches a nub whose
+    // attach() returned false, and it stayed in the registry as a child of the controller
+    auto fail = [&]() -> bool {
+        super::detach(provider);
+        return false;
+    };
+
     if (!acpi_device) {
         IOLog("%s::%s Could not get ACPI device\n", controller_name, child->getName());
-        return false;
+        return fail();
     }
 
     controller = OSDynamicCast(VoodooI2CControllerDriver, provider);
 
     if (!controller) {
         IOLog("%s::%s Could not get controller\n", controller_name, child->getName());
-        return false;
+        return fail();
     }
 
     if (getDeviceResources() != kIOReturnSuccess) {
         IOLog("%s::%s Could not get device resources\n", controller_name, child->getName());
-        return false;
+        return fail();
     }
 
     if (has_gpio_interrupts) {
@@ -51,7 +58,7 @@ bool VoodooI2CDeviceNub::attach(IOService* provider, IOService* child) {
 
         if (!gpio_controller) {
             IOLog("%s::%s Could not find GPIO controller, exiting\n", controller_name, child->getName());
-            return false;
+            return fail();
         }
 
         // Give the GPIO controller some time to load

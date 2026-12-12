@@ -49,7 +49,8 @@ bool VoodooI2CMultitouchEngine::start(IOService* provider) {
     if (!interface)
         return false;
 
-    interface->open(this);
+    if (!interface->open(this))
+        return false;
 
     setProperty("VoodooI2CServices Supported", kOSBooleanTrue);
 

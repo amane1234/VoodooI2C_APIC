@@ -185,9 +185,12 @@ void VoodooI2CNativeEngine::stop(IOService* provider) {
 
 bool VoodooI2CNativeEngine::handleOpen(IOService *forClient, IOOptionBits options, void *arg) {
     if (forClient && forClient->getProperty(VOODOO_INPUT_IDENTIFIER)) {
+        // A second open (VoodooInput restarted) replaced the pointer and leaked the first reference
+        IOService* previous = voodooInputInstance;
         voodooInputInstance = forClient;
         voodooInputInstance->retain();
-        
+        OSSafeReleaseNULL(previous);
+
         return true;
     }
     return false;

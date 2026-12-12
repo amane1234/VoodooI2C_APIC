@@ -226,7 +226,7 @@ static void test_lost_wakeup(void) {
     uint64_t t0 = r.hw.now;
     CHECK(xfer(&r, &m, 1) == DWI2C_SUCCESS);
     CHECK(r.hw.isr_calls >= 1);
-    CHECK(r.hw.now - t0 < 10000000ull);   /* far below the 1 s timeout, under one 10 ms slice */
+    CHECK(r.hw.now - t0 < 2000000ull);   /* far below the 1 s timeout, under one 2 ms slice */
     rig_free(&r);
 
     /* a wakeup that does arrive while sleeping completes within the slice */
@@ -235,6 +235,28 @@ static void test_lost_wakeup(void) {
     CHECK(xfer(&r, &m, 1) == DWI2C_SUCCESS);
     CHECK(r.hw.sleeps >= 1);
     CHECK(r.hw.wakes >= 1);
+    rig_free(&r);
+}
+
+static void test_message_list_forgotten(void) {
+    /* the list lives on the caller's stack: once a transfer ends, nothing may still point at it */
+    rig r;
+    rig_init(&r, 32, 32);
+    rig_bringup(&r);
+    uint8_t b[2] = {1, 2}, rd[3];
+    dwi2c_message m[2] = {{0x2C, b, 0, 2}, {0x2C, rd, I2C_M_RD, 3}};
+    CHECK(xfer(&r, m, 2) == DWI2C_SUCCESS);
+    CHECK(r.bus.messages == NULL && r.bus.message_number == 0);
+    CHECK(r.bus.message_write_index == 0 && r.bus.message_read_index == 0);
+    CHECK(r.bus.transaction_buffer == NULL && r.bus.receive_buffer == NULL);
+    rig_free(&r);
+
+    rig_init(&r, 16, 16);
+    r.hw.irq_mode = 2;   /* timed out */
+    rig_bringup(&r);
+    dwi2c_message one = {0x2C, b, 0, 1};
+    CHECK(xfer(&r, &one, 1) == DWI2C_TIMEOUT);
+    CHECK(r.bus.messages == NULL && r.bus.message_number == 0 && r.bus.message_write_index == 0);
     rig_free(&r);
 }
 
@@ -249,7 +271,7 @@ static void test_timeout(void) {
     CHECK(xfer(&r, &m, 1) == DWI2C_TIMEOUT);
     CHECK(r.hw.now - t0 >= 1000000000ull);
     CHECK(r.hw.now - t0 < 1100000000ull);
-    CHECK(r.hw.sleeps >= 99 && r.hw.sleeps <= 101);   /* 10 ms slices */
+    CHECK(r.hw.sleeps >= 499 && r.hw.sleeps <= 501);   /* 2 ms slices */
     CHECK(fdw_logged(&r.hw, "Timeout waiting for bus"));
     /* the bus was reinitialised for the next transfer */
     CHECK(r.hw.ss_h == r.bus.acpi_config.ss_hcnt);
@@ -463,6 +485,7 @@ int main(void) {
     test_ten_bit();
     test_lost_wakeup();
     test_timeout();
+    test_message_list_forgotten();
     test_errors();
     test_arguments();
     test_interrupt_filter();

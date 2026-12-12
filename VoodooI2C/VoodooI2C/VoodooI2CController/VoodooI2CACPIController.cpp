@@ -68,8 +68,11 @@ bool VoodooI2CACPIController::start(IOService* provider) {
     physical_device.acpi_device = OSDynamicCast(IOACPIPlatformDevice, provider);
     setACPIPowerState(kVoodooI2CStateOn);
 
+    // Once the base class started, a failure here has to undo it (see VoodooI2CPCIController::start)
     if (mapMemory() != kIOReturnSuccess) {
         IOLog("%s::%s Could not map memory\n", getName(), physical_device.name);
+        setACPIPowerState(kVoodooI2CStateOff);
+        super::stop(provider);
         return false;
     }
 
@@ -77,6 +80,9 @@ bool VoodooI2CACPIController::start(IOService* provider) {
 
     if (publishNub() != kIOReturnSuccess) {
         IOLog("%s::%s Could not publish nub\n", getName(), physical_device.name);
+        setClkGating(kVoodooI2CStateOff);
+        setACPIPowerState(kVoodooI2CStateOff);
+        super::stop(provider);
         return false;
     }
 

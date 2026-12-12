@@ -27,6 +27,12 @@
 extern "C" {
 #endif
 
+/* How long dwi2c_prepare_transfer() sleeps before it re-checks the completion flag. The interrupt handler can run
+ * between the check and the sleep, so its wakeup is lost; the transfer then stalls for up to one slice. A
+ * transfer takes about a millisecond on the bus, so a 2 ms slice bounds that stall to what the touchpad can
+ * still absorb (10 ms dropped whole report cycles), and costs next to nothing when no wakeup is lost. */
+#define DWI2C_WAIT_SLICE_NS 2000000ull
+
 typedef enum {
     DWI2C_SUCCESS = 0,
     DWI2C_ERROR,         /* kIOReturnError */

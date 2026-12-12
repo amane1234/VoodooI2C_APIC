@@ -41,11 +41,13 @@ IOReturn VoodooI2CController::mapMemory() {
     } else {
         physical_device.mmap = physical_device.provider->mapDeviceMemoryWithIndex(0);
         if (!physical_device.mmap) return kIOReturnDeviceError;
+        physical_device.mmio = reinterpret_cast<volatile UInt8*>(physical_device.mmap->getVirtualAddress());
         return kIOReturnSuccess;
     }
 }
 
 IOReturn VoodooI2CController::unmapMemory() {
+    physical_device.mmio = nullptr;   // before the release: a register access from the interrupt handler must not use it
     OSSafeReleaseNULL(physical_device.mmap);
     return kIOReturnSuccess;
 }
@@ -89,17 +91,11 @@ exit:
 }
 
 UInt32 VoodooI2CController::readRegister(int offset) {
-    if (physical_device.mmap != 0) {
-        IOVirtualAddress address = physical_device.mmap->getVirtualAddress();
-        if (address != 0) {
-            return *(volatile UInt32 *)(address + offset);
-        } else {
-            TryLog("%s::%s readRegister at offset 0x%x failed to get a virtual address\n", getName(), physical_device.name, offset);
-        }
-     } else {
-        TryLog("%s::%s readRegister at offset 0x%x failed since memory was not mapped\n", getName(), physical_device.name, offset);
-     }
-     return 0;
+    volatile UInt8* base = physical_device.mmio;
+    if (base)
+        return *reinterpret_cast<volatile UInt32*>(base + offset);
+    TryLog("%s::%s readRegister at offset 0x%x failed since memory was not mapped\n", getName(), physical_device.name, offset);
+    return 0;
 }
 
 void VoodooI2CController::releaseResources() {
@@ -109,6 +105,7 @@ void VoodooI2CController::releaseResources() {
         OSSafeReleaseNULL(nub);
     }
 
+    physical_device.mmio = nullptr;
     OSSafeReleaseNULL(physical_device.mmap);
 
     if (physical_device.provider) {
@@ -159,14 +156,9 @@ void VoodooI2CController::stop(IOService* provider) {
 }
 
 void VoodooI2CController::writeRegister(UInt32 value, int offset) {
-    if (physical_device.mmap != 0) {
-        IOVirtualAddress address = physical_device.mmap->getVirtualAddress();
-        if (address != 0) {
-            *(volatile UInt32 *)(address + offset) = value;
-        } else {
-            TryLog("%s::%s writeRegister at 0x%x failed to get a virtual address\n", getName(), physical_device.name, offset);
-        }
-    } else {
+    volatile UInt8* base = physical_device.mmio;
+    if (base)
+        *reinterpret_cast<volatile UInt32*>(base + offset) = value;
+    else
         TryLog("%s::%s writeRegister at 0x%x failed since memory was not mapped\n", getName(), physical_device.name, offset);
-    }
 }

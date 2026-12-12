@@ -465,7 +465,7 @@ IOReturn RefDriver::prepareTransferI2C(VoodooI2CControllerBusMessage* messages, 
             sleep = THREAD_TIMED_OUT;
             break;
         }
-        nanoseconds_to_absolutetime(10000000, &slice);
+        nanoseconds_to_absolutetime(2000000, &slice);   // DEVIATION from bcba6cb: 10 ms -> DWI2C_WAIT_SLICE_NS
         sliceDeadline = now + slice;
         if (sliceDeadline > deadline)
             sliceDeadline = deadline;
@@ -475,6 +475,9 @@ IOReturn RefDriver::prepareTransferI2C(VoodooI2CControllerBusMessage* messages, 
     if (sleep == THREAD_TIMED_OUT) {
         IOLog("%s::%s Timeout waiting for bus to accept transfer request\n", getName(), bus_device.name);
         initialiseBus();
+        // DEVIATION from bcba6cb: forget the caller's message list (see dwi2c_forget_messages)
+        bus_device.messages = nullptr; bus_device.message_number = 0; bus_device.message_write_index = 0; bus_device.message_read_index = 0;
+    bus_device.transaction_buffer = nullptr; bus_device.transaction_buffer_length = 0; bus_device.receive_buffer = nullptr; bus_device.receive_buffer_length = 0;
         return kIOReturnTimeout;
     }
 
@@ -487,6 +490,9 @@ IOReturn RefDriver::prepareTransferI2C(VoodooI2CControllerBusMessage* messages, 
      * handle them correctly yet.
      */
     toggleBusState(kVoodooI2CStateOff);
+    // DEVIATION from bcba6cb: forget the caller's message list (see dwi2c_forget_messages)
+    bus_device.messages = nullptr; bus_device.message_number = 0; bus_device.message_write_index = 0; bus_device.message_read_index = 0;
+    bus_device.transaction_buffer = nullptr; bus_device.transaction_buffer_length = 0; bus_device.receive_buffer = nullptr; bus_device.receive_buffer_length = 0;
 
     if (bus_device.message_error)
         return kIOReturnError;

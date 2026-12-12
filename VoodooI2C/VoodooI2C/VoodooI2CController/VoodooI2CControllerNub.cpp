@@ -15,12 +15,15 @@ OSDefineMetaClassAndStructors(VoodooI2CControllerNub, IOService);
 bool VoodooI2CControllerNub::attach(IOService* provider) {
     if (!super::attach(provider)) {
         IOLog("%s super::attach failed\n", getName());
+        return false;   // carried on before, then dereferenced a provider that was never attached
     }
 
     controller = OSDynamicCast(VoodooI2CController, provider);
 
-    if (!controller)
+    if (!controller) {
+        super::detach(provider);
         return false;
+    }
 
     name = controller->physical_device.name;
 
@@ -40,7 +43,7 @@ IOReturn VoodooI2CControllerNub::enableInterrupt(int source) {
 }
 
 IOReturn VoodooI2CControllerNub::getACPIParams(const char* method, UInt32* hcnt, UInt32* lcnt, UInt32* sda_hold) {
-    OSObject *object;
+    OSObject *object = nullptr;   // not set by a failed evaluateObject(), and released on that path below
     IOReturn status = controller->physical_device.acpi_device->evaluateObject(method, &object);
 
     if (status == kIOReturnSuccess && object) {

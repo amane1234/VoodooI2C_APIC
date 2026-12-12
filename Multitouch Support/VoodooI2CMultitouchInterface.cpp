@@ -16,6 +16,9 @@ void VoodooI2CMultitouchInterface::handleInterruptReport(VoodooI2CMultitouchEven
     int i, count;
     VoodooI2CMultitouchEngine* engine;
 
+    if (!engines)
+        return;
+
     for (i = 0, count = engines->getCount(); i < count; i++) {
         engine = OSDynamicCast(VoodooI2CMultitouchEngine, engines->getObject(i));
         if (!engine)
@@ -29,25 +32,23 @@ void VoodooI2CMultitouchInterface::handleInterruptReport(VoodooI2CMultitouchEven
 bool VoodooI2CMultitouchInterface::handleOpen(IOService* forClient, IOOptionBits options, void* arg) {
     VoodooI2CMultitouchEngine* engine = OSDynamicCast(VoodooI2CMultitouchEngine, forClient);
 
-    if (!engine)
+    if (!engine || !engines)
         return false;
 
-    engines->setObject(engine);
-
-    return true;
+    return engines->setObject(engine);
 }
 
 void VoodooI2CMultitouchInterface::handleClose(IOService* forClient, IOOptionBits options) {
     VoodooI2CMultitouchEngine* engine = OSDynamicCast(VoodooI2CMultitouchEngine, forClient);
 
-    if (engine)
+    if (engine && engines)
         engines->removeObject(engine);
 }
 
 bool VoodooI2CMultitouchInterface::handleIsOpen(const IOService *forClient ) const {
     VoodooI2CMultitouchEngine* engine = OSDynamicCast(VoodooI2CMultitouchEngine, forClient);
     
-    if (engine) {
+    if (engine && engines) {
         return engines->containsObject(engine);
     }
     
@@ -58,6 +59,9 @@ bool VoodooI2CMultitouchInterface::setProperty(const OSSymbol* key, OSObject* ob
     if (!super::setProperty(key, object)) {
         return false;
     }
+    // Called from IOService internals before start() has created the engine set
+    if (!engines)
+        return true;
     for (int i = 0; i < engines->getCount(); i++) {
         if (VoodooI2CMultitouchEngine* engine = OSDynamicCast(VoodooI2CMultitouchEngine, engines->getObject(i))) {
             engine->onPropertyChange();
@@ -80,6 +84,9 @@ bool VoodooI2CMultitouchInterface::start(IOService* provider) {
         return false;
 
     engines = OSOrderedSet::withCapacity(1, (OSOrderedSet::OSOrderFunction)VoodooI2CMultitouchInterface::orderEngines);
+
+    if (!engines)
+        return false;
 
     setProperty(kIOFBTransformKey, 0ull, 32);
     setProperty("VoodooI2CServices Supported", kOSBooleanTrue);
