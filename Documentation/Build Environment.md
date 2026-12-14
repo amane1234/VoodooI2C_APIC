@@ -35,7 +35,7 @@ VoodooI2C relies on certain packages to aid its build and deploy process. It is 
 VoodooI2C now uses MacKernelSDK from acidanthera to build all binaries. You will need to retrieve the latest version by performing `git clone https://github.com/acidanthera/MacKernelSDK` within the root of the VoodooI2C project.
 
 ### VoodooInput
-VoodooI2C depends on VoodooInput for multitouch handling. This branch uses the amane1234 fork (memory safety fixes, C core). Run `bash ./scripts/bootstrap_voodooinput.sh` in the Git repository root, after cloning MacKernelSDK there: it builds Debug and Release into `Dependencies/VoodooInput`.
+VoodooI2C depends on VoodooInput for multitouch handling. This branch uses the amane1234 fork (memory safety fixes, core in Rust: its `rust-core` branch). Install Rust and run `rustup target add x86_64-apple-darwin` first. Run `bash ./scripts/bootstrap_voodooinput.sh` in the Git repository root, after cloning MacKernelSDK there: it builds Debug and Release into `Dependencies/VoodooInput`.
 
 ### `cpplint`
 

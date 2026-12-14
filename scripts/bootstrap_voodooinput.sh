@@ -1,15 +1,17 @@
 #!/bin/bash
 # Fetches and builds the VoodooInput that this branch needs into Dependencies/VoodooInput (Debug and Release).
 #
-# It is the amane1234 fork, not acidanthera's: the fork has the memory safety fixes and the C core that the
-# multitouch path of this branch is tested against. Run it in the repository root, MacKernelSDK must exist there:
+# It is the amane1234 fork, not acidanthera's: the fork has the memory safety fixes and the core that the
+# multitouch path of this branch is tested against. The pinned commit is on the fork's rust-core branch: its core
+# is the Rust crate VoodooInputCoreRust, so building needs a Rust toolchain with the x86_64-apple-darwin target
+# (rustup target add x86_64-apple-darwin). Run it in the repository root, MacKernelSDK must exist there:
 #   git clone --depth 1 https://github.com/acidanthera/MacKernelSDK.git
 #   bash ./scripts/bootstrap_voodooinput.sh
 # VOODOOINPUT_REF overrides the pinned commit.
 set -euo pipefail
 
 REPO="https://github.com/amane1234/VoodooInput.git"
-REF="${VOODOOINPUT_REF:-168dacef7412223b9f8e82271b3c5b4f61a95eb6}"
+REF="${VOODOOINPUT_REF:-b6ab2d53746d659eb3ba08c1cea0ac7c18d3daaf}"
 
 cd "$(dirname "$0")/.."
 root="$PWD"

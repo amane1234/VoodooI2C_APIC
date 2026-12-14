@@ -130,7 +130,7 @@ git clone --depth 1 https://github.com/acidanthera/MacKernelSDK.git
 bash ./scripts/bootstrap_voodooinput.sh
 ```
 
-The script builds the amane1234 fork of VoodooInput at a pinned commit (Debug and Release) into `Dependencies/VoodooInput`; acidanthera's bootstrap would fetch their VoodooInput, without the fixes and the C core this branch is tested against.
+The script builds the amane1234 fork of VoodooInput at a pinned commit (Debug and Release) into `Dependencies/VoodooInput`; acidanthera's bootstrap would fetch their VoodooInput, without the fixes this branch is tested against. The pinned commit is on the fork's `rust-core` branch, whose multitouch core is a Rust crate, so building needs a Rust toolchain with the `x86_64-apple-darwin` target (`rustup target add x86_64-apple-darwin`).
 
 Apply the VoodooGPIO patches from `Patches/` (wake re-programming and the pad-lock query). Without the second one the automatic switch to APIC for a locked GPIO pad cannot ask VoodooGPIO and keeps GPIO mode:
 

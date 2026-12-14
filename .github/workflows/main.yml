@@ -47,12 +47,12 @@ jobs:
       run: |
         src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/ocbuild/master/ci-bootstrap.sh) && eval "$src" || exit 1
 
+    - name: Rust target (VoodooInput core and the interrupt policy)
+      run: rustup target add x86_64-apple-darwin
+
     - name: VoodooInput Bootstrap
       run: |
         bash ./scripts/bootstrap_voodooinput.sh
-
-    - name: Rust target for the interrupt policy
-      run: rustup target add x86_64-apple-darwin
 
     - name: Apply VoodooGPIO patches
       run: bash ./scripts/apply_patches.sh
@@ -136,6 +136,9 @@ jobs:
         cache: 'pip'
     - name: Install python dependencies
       run: pip3 install -r requirements.txt
+
+    - name: Rust target (VoodooInput core)
+      run: rustup target add x86_64-apple-darwin
 
     - name: VoodooInput Bootstrap
       run: |
