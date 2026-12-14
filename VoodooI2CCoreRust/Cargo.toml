@@ -1,8 +1,8 @@
 [package]
-name = "vi2c_irq_policy"
+name = "voodoo_i2c_core"
 version = "0.1.0"
 edition = "2021"
-description = "Interrupt selection of VoodooI2C device nubs (APIC, GPIO or polling), Rust port of VoodooI2CIrqPolicy.c"
+description = "VoodooI2C cores in Rust: interrupt policy, ACPI resource parser and DesignWare I2C engine (C ABI)"
 publish = false
 
 [lib]

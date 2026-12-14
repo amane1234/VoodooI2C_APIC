@@ -1,10 +1,6 @@
 //! VoodooI2CIrqPolicy.c in Rust: which interrupt a VoodooI2C device nub uses (the APIC line, a GPIO pin through
 //! VoodooGPIO, or polling), as pure functions of what the ACPI tables declare, the boot arguments and whether
 //! VoodooGPIO can program the pad. Same names and C ABI as VoodooI2CIrqPolicy.h; the C file stays as the reference.
-//!
-//! no_std, no allocation, no globals, no undefined symbols: the object needs nothing from the kernel.
-#![cfg_attr(not(test), no_std)]
-#![allow(non_camel_case_types)]
 
 use core::ffi::c_char;
 use core::mem::{offset_of, size_of};
@@ -151,18 +147,6 @@ pub extern "C" fn vi2c_irq_mode_name(mode: u32) -> *const c_char {
 #[no_mangle]
 pub extern "C" fn vi2c_irq_gpio_is_level(gpio_irq: i32) -> bool {
     gpio_irq & IRQ_TYPE_LEVEL_MASK != 0
-}
-
-#[cfg(not(test))]
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
-    // Nothing above can panic. Should one slip in, trap (a kernel panic with a fault address) instead of hanging.
-    #[cfg(target_arch = "x86_64")]
-    unsafe {
-        core::arch::asm!("ud2", options(noreturn))
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    loop {}
 }
 
 #[cfg(test)]

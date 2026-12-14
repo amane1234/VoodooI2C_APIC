@@ -13,7 +13,6 @@
 		AC0955751F4ED4C50052E343 /* helpers.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0955731F4ED4C50052E343 /* helpers.cpp */; };
 		AC0955761F4ED4C50052E343 /* helpers.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0955741F4ED4C50052E343 /* helpers.hpp */; };
 		AC09557A1F4ED4F60052E343 /* linuxirq.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0955771F4ED4F60052E343 /* linuxirq.hpp */; };
-		AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c in Sources */ = {isa = PBXBuildFile; fileRef = AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c */; };
 		AC09557C1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h in Headers */ = {isa = PBXBuildFile; fileRef = AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h */; };
 		AC0AD4581F3842800070A642 /* VoodooI2CDeviceNub.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */; };
 		AC0AD4591F3842800070A642 /* VoodooI2CDeviceNub.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */; };
@@ -37,7 +36,6 @@
 		ACFCBA901F33644D00F9B59C /* VoodooI2CControllerDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ACFCBA8E1F33644D00F9B59C /* VoodooI2CControllerDriver.cpp */; };
 		ACFCBA911F33644D00F9B59C /* VoodooI2CControllerDriver.hpp in Headers */ = {isa = PBXBuildFile; fileRef = ACFCBA8F1F33644D00F9B59C /* VoodooI2CControllerDriver.hpp */; };
 		BDF8C3E8DD111E2E08ACAF86 /* DWI2CCore.h in Headers */ = {isa = PBXBuildFile; fileRef = 8388743AED864247DAAF9CF2 /* DWI2CCore.h */; };
-		E02CD4B16FC562C42E8047EA /* DWI2CCore.c in Sources */ = {isa = PBXBuildFile; fileRef = 4B7E8B9C5D610267B1AA9009 /* DWI2CCore.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -471,7 +469,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AC2603BA1F2F294000CF238F /* Build configuration list for PBXNativeTarget "VoodooI2C" */;
 			buildPhases = (
-				C0DE0007000000000000AA03 /* Build Rust IRQ policy */,
+				C0DE0007000000000000AA03 /* Build Rust cores */,
 				AC2603AB1F2F294000CF238F /* Sources */,
 				AC2603AC1F2F294000CF238F /* Frameworks */,
 				AC2603AD1F2F294000CF238F /* Headers */,
@@ -665,20 +663,20 @@
 			shellPath = /bin/sh;
 			shellScript = "cd \"${TARGET_BUILD_DIR}\"\n\n# Find kexts\ndist=()\nfor i in *.kext; do\n    dist+=($i)\ndone\n\n# Move debug symbols to dSYM folder\nif [ -d \"$DWARF_DSYM_FILE_NAME\" ]; then\n  rm -rf dSYM\n  mkdir dSYM\n  find . -name \"*.dSYM\" -exec mv \"{}\" dSYM/ \\;\n  dist+=(dSYM);\nfi\n\n#zip\narchive=\"VoodooI2C-${CURRENT_PROJECT_VERSION}-$(echo $CONFIGURATION | tr /a-z/ /A-Z/).zip\"\nrm -rf *.zip\nzip -qry -FS \"${archive}\" \"${dist[@]}\"\n";
 		};
-		C0DE0007000000000000AA03 /* Build Rust IRQ policy */ = {
+		C0DE0007000000000000AA03 /* Build Rust cores */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputPaths = (
 			);
-			name = "Build Rust IRQ policy";
+			name = "Build Rust cores";
 			outputPaths = (
-				"$(SRCROOT)/../IrqPolicyRust/target/obj/vi2c_irq_policy.o",
+				"$(SRCROOT)/../VoodooI2CCoreRust/target/obj/voodoo_i2c_core.o",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Builds the Rust interrupt policy (IrqPolicyRust) into one object that is linked into the kext (OTHER_LDFLAGS)\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nTARGET=x86_64-apple-darwin \"${SRCROOT}/../IrqPolicyRust/build-object.sh\"\n";
+			shellScript = "# Builds the Rust cores (VoodooI2CCoreRust: DesignWare engine, ACPI parser, interrupt policy) into one object that is linked into the kext (OTHER_LDFLAGS)\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nTARGET=x86_64-apple-darwin \"${SRCROOT}/../VoodooI2CCoreRust/build-object.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -692,12 +690,10 @@
 				AC0AD4581F3842800070A642 /* VoodooI2CDeviceNub.cpp in Sources */,
 				ACF810E81F3304720031A6F5 /* VoodooI2CControllerNub.cpp in Sources */,
 				AC6268941F2F6CF1000CBF2D /* VoodooI2CController.cpp in Sources */,
-				AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c in Sources */,
 				AC015C471F32345500516383 /* VoodooI2CACPIController.cpp in Sources */,
 				ACF6CF111F7587E5001CAAEE /* VoodooI2CMultitouchEngine.cpp in Sources */,
 				ACD09F031F756B7800E9829A /* VoodooI2CMultitouchInterface.cpp in Sources */,
 				ACFCBA901F33644D00F9B59C /* VoodooI2CControllerDriver.cpp in Sources */,
-				E02CD4B16FC562C42E8047EA /* DWI2CCore.c in Sources */,
 				AC4954511F31E91D0040E11F /* VoodooI2CPCIController.cpp in Sources */,
 				AC0955751F4ED4C50052E343 /* helpers.cpp in Sources */,
 				ACD86D912151BF5600C474A9 /* VoodooI2CNativeEngine.cpp in Sources */,
@@ -867,7 +863,7 @@
 				CURRENT_PROJECT_VERSION = 2.9.1;
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../Dependencies/VoodooInput/Debug/VoodooInput.kext/Contents/Resources";
 				INFOPLIST_FILE = VoodooI2C/Info.plist;
-				OTHER_LDFLAGS = "$(SRCROOT)/../IrqPolicyRust/target/obj/vi2c_irq_policy.o";
+				OTHER_LDFLAGS = "$(SRCROOT)/../VoodooI2CCoreRust/target/obj/voodoo_i2c_core.o";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/../MacKernelSDK/Library/x86_64",
@@ -893,7 +889,7 @@
 				CURRENT_PROJECT_VERSION = 2.9.1;
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../Dependencies/VoodooInput/Debug/VoodooInput.kext/Contents/Resources";
 				INFOPLIST_FILE = VoodooI2C/Info.plist;
-				OTHER_LDFLAGS = "$(SRCROOT)/../IrqPolicyRust/target/obj/vi2c_irq_policy.o";
+				OTHER_LDFLAGS = "$(SRCROOT)/../VoodooI2CCoreRust/target/obj/voodoo_i2c_core.o";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/../MacKernelSDK/Library/x86_64",

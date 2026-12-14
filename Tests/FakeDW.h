@@ -53,6 +53,7 @@ typedef struct fdw {
     bool en_change_pending;
     uint32_t intr_mask, latched, rx_tl, tx_tl, con, tar, sda_hold, ss_h, ss_l, fs_h, fs_l;
     uint32_t abort_src;
+    unsigned tar_writes;     /* writes of IC_TAR: one per attempt of a transfer */
     uint16_t tx[FDW_MAX_FIFO];
     int tx_n;
     uint8_t rx[FDW_MAX_FIFO];
@@ -289,7 +290,7 @@ static void fdw_write(fdw* f, uint32_t v, uint32_t reg) {
         case DW_IC_RX_TL: f->rx_tl = v; break;
         case DW_IC_TX_TL: f->tx_tl = v; break;
         case DW_IC_CON: f->con = v; break;
-        case DW_IC_TAR: f->tar = v; break;
+        case DW_IC_TAR: f->tar = v; ++f->tar_writes; break;
         case DW_IC_SDA_HOLD: f->sda_hold = v; break;
         case DW_IC_SS_SCL_HCNT: f->ss_h = v; break;
         case DW_IC_SS_SCL_LCNT: f->ss_l = v; break;

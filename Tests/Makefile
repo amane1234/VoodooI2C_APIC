@@ -33,15 +33,16 @@ ACPI_HEADERS := $(ACPI)/VoodooI2CACPIResourcesParser.h $(ACPI)/linuxirq.hpp
 IRQ_SRC := $(DEV)/VoodooI2CIrqPolicy.c
 IRQ_HEADERS := $(DEV)/VoodooI2CIrqPolicy.h $(ACPI)/linuxirq.hpp
 
-IRQ_RUST_DIR := ../IrqPolicyRust
-IRQ_RUST_OBJ := $(IRQ_RUST_DIR)/target/obj/vi2c_irq_policy.o
+RUST_DIR := ../VoodooI2CCoreRust
+RUST_OBJ := $(RUST_DIR)/target/obj/voodoo_i2c_core.o
+RBUILD := build-rust
 
 TESTS := dw_unit dw_diff parser_diff irq_policy
 FUZZERS := fuzz_dw fuzz_acpi
 DIFF_CASES ?= 30000
 PARSER_CASES ?= 10000
 
-.PHONY: test test-rust irq-rust-object fuzz run-fuzz clean
+.PHONY: test test-rust rust-object fuzz run-fuzz clean
 
 test: $(addprefix $(BUILD)/,$(TESTS))
 	./$(BUILD)/dw_unit
@@ -64,15 +65,43 @@ $(BUILD)/irq_policy: IrqPolicyTests.cpp $(IRQ_SRC) $(IRQ_HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -c $(IRQ_SRC) -o $(BUILD)/irq.o
 	$(CXX) $(CXXFLAGS) $(SANITIZE) IrqPolicyTests.cpp $(BUILD)/irq.o -o $@
 
-# The same truth-table test against the Rust port of the policy (IrqPolicyRust) instead of VoodooI2CIrqPolicy.c
-test-rust: $(BUILD)/irq_policy_rust
-	./$(BUILD)/irq_policy_rust
+# The same tests against the Rust ports (VoodooI2CCoreRust) instead of the C files: the DesignWare engine (unit,
+# differential against the original C++ implementation, fuzz replay), the ACPI parser (differential, fuzz replay) and
+# the interrupt policy (truth table). The Rust object contains all three.
+RUST_TESTS := dw_unit dw_diff parser_diff irq_policy fuzz_dw_replay fuzz_acpi_replay
 
-irq-rust-object:
-	$(IRQ_RUST_DIR)/build-object.sh
+test-rust: $(addprefix $(RBUILD)/,$(RUST_TESTS))
+	./$(RBUILD)/dw_unit
+	./$(RBUILD)/dw_diff $(DIFF_CASES)
+	./$(RBUILD)/parser_diff $(PARSER_CASES)
+	./$(RBUILD)/irq_policy
+	./$(RBUILD)/fuzz_dw_replay
+	./$(RBUILD)/fuzz_acpi_replay
 
-$(BUILD)/irq_policy_rust: IrqPolicyTests.cpp irq-rust-object $(IRQ_HEADERS) | $(BUILD)
-	$(CXX) $(CXXFLAGS) $(SANITIZE) IrqPolicyTests.cpp $(IRQ_RUST_OBJ) -o $@
+rust-object:
+	$(RUST_DIR)/build-object.sh
+
+$(RBUILD)/dw_unit: DWI2CTests.c rust-object $(DW_HEADERS) | $(RBUILD)
+	$(CC) $(CFLAGS) -x c $(SANITIZE) DWI2CTests.c -x none $(RUST_OBJ) -o $@
+
+$(RBUILD)/dw_diff: DWDiff.cpp DWReference.hpp rust-object $(DW_HEADERS) | $(RBUILD)
+	$(CXX) $(CXXFLAGS) $(SANITIZE) DWDiff.cpp $(RUST_OBJ) -o $@
+
+$(RBUILD)/parser_diff: ParserDiff.cpp ACPIReference.hpp rust-object $(ACPI_HEADERS) | $(RBUILD)
+	$(CXX) $(CXXFLAGS) $(SANITIZE) ParserDiff.cpp $(RUST_OBJ) -o $@
+
+$(RBUILD)/irq_policy: IrqPolicyTests.cpp rust-object $(IRQ_HEADERS) | $(RBUILD)
+	$(CXX) $(CXXFLAGS) $(SANITIZE) IrqPolicyTests.cpp $(RUST_OBJ) -o $@
+
+# libFuzzer needs clang; these replay the same targets with random inputs (fuzz_replay.c) on any compiler
+$(RBUILD)/fuzz_dw_replay: fuzz_dw.c fuzz_replay.c rust-object $(DW_HEADERS) | $(RBUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) fuzz_dw.c fuzz_replay.c $(RUST_OBJ) -o $@
+
+$(RBUILD)/fuzz_acpi_replay: fuzz_acpi.c fuzz_replay.c rust-object $(ACPI_HEADERS) | $(RBUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) fuzz_acpi.c fuzz_replay.c $(RUST_OBJ) -o $@
+
+$(RBUILD):
+	mkdir -p $@
 
 fuzz: $(addprefix $(BUILD)/,$(FUZZERS))
 
@@ -93,4 +122,4 @@ $(BUILD):
 	mkdir -p $@
 
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) $(RBUILD)

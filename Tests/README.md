@@ -1,4 +1,4 @@
-# C core tests
+# C core tests (and their Rust ports)
 
 Three parts of VoodooI2C are plain C with no IOKit, so the kext and these host tests compile the same files:
 
@@ -6,8 +6,9 @@ Three parts of VoodooI2C are plain C with no IOKit, so the kext and these host t
 |---|---|---|
 | `VoodooI2C/VoodooI2C/VoodooI2CController/DWI2CCore.c` | The DesignWare I2C engine: interrupt handling, TX/RX FIFO feeding and draining, the enable handshake, transfer sequencing with its completion wait, bus timing | `VoodooI2CControllerDriver.cpp` (registry properties, interrupt registration, command gate, power management, nub publication) |
 | `VoodooI2C/VoodooI2C/VoodooI2CDevice/VoodooI2CIrqPolicy.c` | Which interrupt a device nub uses (APIC, GPIO or polling), the pins above `0x2f` rule, the pad-lock switch, `-vi2c-force-apic`/`-vi2c-force-polling` | `VoodooI2CDeviceNub.cpp` |
-| `IrqPolicyRust/` | The same interrupt policy ported to Rust (same C ABI); the kext links this one. `make -C Tests test-rust` runs `IrqPolicyTests.cpp` against it | `VoodooI2CDeviceNub.cpp` |
 | `Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c` | Parser for the firmware's resource template (I2C slave, GpioInt, GpioIo) | `VoodooI2CDeviceNub.cpp` |
+
+All three are also ported to Rust (`VoodooI2CCoreRust/`, same C ABI, one object); **the kext links the Rust object**, and the C files above are the references. `make -C Tests test-rust` runs the same tests against it: `DWI2CTests.c`, the differential tests against the original C++ (`DWDiff.cpp`, `ParserDiff.cpp`), `IrqPolicyTests.cpp`, and a replay of `fuzz_dw.c`/`fuzz_acpi.c` with 100,000 random inputs each (`fuzz_replay.c`, no libFuzzer needed).
 
 ```bash
 make -C Tests test

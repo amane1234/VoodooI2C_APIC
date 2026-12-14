@@ -38,3 +38,4 @@ Tests/build/
 Tests/crash-*
 Tests/leak-*
 Tests/timeout-*
+Tests/build-rust/

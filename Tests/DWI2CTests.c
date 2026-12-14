@@ -296,6 +296,7 @@ static void test_arbitration_lost_and_mask(void) {
     r.hw.abort_src_value = DW_IC_TX_ARB_LOST;
     rig_bringup(&r);
     CHECK(xfer(&r, &m, 1) == DWI2C_NOT_READY);
+    CHECK(r.hw.tar_writes == 6);   /* the first try and five retries */
     CHECK(r.bus.abort_source == DW_IC_TX_ARB_LOST);
     CHECK(r.hw.intr_mask == 0);
     rig_free(&r);

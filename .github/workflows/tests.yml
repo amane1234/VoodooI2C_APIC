@@ -7,7 +7,7 @@ on:
       - 'VoodooI2C/VoodooI2C/VoodooI2CController/**'
       - 'VoodooI2C/VoodooI2C/VoodooI2CDevice/**'
       - 'Dependencies/VoodooI2CACPIResourcesParser/**'
-      - 'IrqPolicyRust/**'
+      - 'VoodooI2CCoreRust/**'
       - '.github/workflows/tests.yml'
   pull_request:
   workflow_dispatch:
@@ -29,9 +29,9 @@ jobs:
       - name: Unit and differential tests (ASan, UBSan)
         run: make -C Tests test CC=clang-18 CXX=clang++-18
 
-      - name: Rust interrupt policy (unit tests, truth table against the original)
+      - name: Rust cores (unit tests; DesignWare engine, ACPI parser and interrupt policy against the same tests, differential tests and fuzz replay)
         run: |
-          cargo test --lib --manifest-path IrqPolicyRust/Cargo.toml
+          cargo test --lib --manifest-path VoodooI2CCoreRust/Cargo.toml
           make -C Tests test-rust CC=clang-18 CXX=clang++-18
 
       - name: Fuzz each target for 60 s
