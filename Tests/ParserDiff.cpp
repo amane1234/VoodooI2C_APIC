@@ -140,7 +140,8 @@ Result grab(const P& p) {
 Result run_c(const Bytes& in) {
     // an exact-size heap copy, so ASan sees any access outside the buffer
     uint8_t* copy = static_cast<uint8_t*>(malloc(in.size() ? in.size() : 1));
-    memcpy(copy, in.data(), in.size());
+    if (in.size())
+        memcpy(copy, in.data(), in.size());
     VoodooI2CACPIResourcesParser p;
     vi2c_acpi_init(&p);
     vi2c_acpi_parse(&p, copy, static_cast<uint32_t>(in.size()));
@@ -240,7 +241,7 @@ void test_known_buffers() {
 
     // level interrupt (flag bit 0 clear means level): polarity 0 high, 1 low, 2 and 3 low
     const int level_expected[4] = {IRQ_TYPE_LEVEL_HIGH, IRQ_TYPE_LEVEL_LOW, IRQ_TYPE_LEVEL_LOW, IRQ_TYPE_LEVEL_LOW};
-    const int edge_expected[4] = {IRQ_TYPE_EDGE_FALLING, IRQ_TYPE_EDGE_RISING, IRQ_TYPE_EDGE_BOTH, IRQ_TYPE_EDGE_FALLING};
+    const int edge_expected[4] = {IRQ_TYPE_EDGE_RISING, IRQ_TYPE_EDGE_FALLING, IRQ_TYPE_EDGE_BOTH, IRQ_TYPE_EDGE_FALLING};
     for (int pol = 0; pol < 4; pol++) {
         r = run_c(gpio_descriptor(0, 5, 0, static_cast<uint8_t>(pol << 1), 0));
         CHECK(r.found_gpio_int && r.gi_level && r.gi_irq == level_expected[pol]);
@@ -258,6 +259,11 @@ void test_known_buffers() {
     CHECK(r.found_gpio_io && r.go_pin == 11 && r.go_consumer && r.go_sharing && r.go_restriction == 3 && r.go_config == 3);
     CHECK(r.found_gpio_int && r.gi_pin == 9);
     CHECK(!run_c(gpio_descriptor(0, 0xFFFF, 0, 1, 0)).found_gpio_int);
+    // a GpioIo behind a GpioInt is recorded too
+    Bytes int_io = gpio_descriptor(0, 9, 0, 1, 0);
+    append(int_io, gpio_descriptor(1, 11, 1, 0x0B, 3));
+    r = run_c(int_io);
+    CHECK(r.found_gpio_int && r.gi_pin == 9 && r.found_gpio_io && r.go_pin == 11);
 
     // SPI is not I2C; the first I2C descriptor wins
     Bytes spi = i2c_descriptor(1, 2, false, 0, "x");

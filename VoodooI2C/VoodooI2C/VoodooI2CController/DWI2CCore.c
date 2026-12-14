@@ -526,6 +526,11 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
         bus->ops->sleep_slice(bus->ctx, slice);
     }
 
+    /* Mask the controller's interrupts before the bus is disabled and the message list is forgotten, so that
+     * no new interrupt is raised while the caller's buffers are about to go out of scope. (An interrupt handler
+     * that is already running on another CPU is not waited for here.) */
+    dwi2c_toggle_interrupts(bus, false);
+
     if (timed_out) {
         LOG("Timeout waiting for bus to accept transfer request", 0);
         (void) dwi2c_init_bus(bus);
@@ -552,7 +557,9 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
 
     if (bus->command_error == DW_IC_ERR_TX_ABRT) {
         log_abort(bus);
-        return DWI2C_ERROR;
+        /* Lost arbitration is the one abort worth retrying (Linux returns -EAGAIN for it); dwi2c_transfer()
+         * repeats the whole transfer on DWI2C_NOT_READY. */
+        return (bus->abort_source & DW_IC_TX_ARB_LOST) ? DWI2C_NOT_READY : DWI2C_ERROR;
     }
 
     return DWI2C_NOT_READY;

@@ -278,6 +278,29 @@ static void test_timeout(void) {
     rig_free(&r);
 }
 
+static void test_arbitration_lost_and_mask(void) {
+    rig r;
+    uint8_t out[2] = {1, 2};
+    dwi2c_message m = {0x2C, out, 0, 2};
+
+    /* a normal transfer leaves the controller's interrupts masked */
+    rig_init(&r, 16, 16);
+    rig_bringup(&r);
+    CHECK(xfer(&r, &m, 1) == DWI2C_SUCCESS);
+    CHECK(r.hw.intr_mask == 0);
+    rig_free(&r);
+
+    /* lost arbitration is retried (6 tries), then reported as not ready; any other abort fails at once */
+    rig_init(&r, 16, 16);
+    r.hw.nack_at = 0;
+    r.hw.abort_src_value = DW_IC_TX_ARB_LOST;
+    rig_bringup(&r);
+    CHECK(xfer(&r, &m, 1) == DWI2C_NOT_READY);
+    CHECK(r.bus.abort_source == DW_IC_TX_ARB_LOST);
+    CHECK(r.hw.intr_mask == 0);
+    rig_free(&r);
+}
+
 static void test_errors(void) {
     rig r;
     uint8_t in[8], out[2] = {1, 2};
@@ -486,6 +509,7 @@ int main(void) {
     test_lost_wakeup();
     test_timeout();
     test_message_list_forgotten();
+    test_arbitration_lost_and_mask();
     test_errors();
     test_arguments();
     test_interrupt_filter();

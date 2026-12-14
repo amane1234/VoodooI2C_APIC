@@ -472,6 +472,9 @@ IOReturn RefDriver::prepareTransferI2C(VoodooI2CControllerBusMessage* messages, 
         command_gate->commandSleep(&bus_device.command_complete, sliceDeadline, THREAD_UNINT);
     }
 
+    // DEVIATION from bcba6cb: mask the controller interrupts before the bus is disabled (see dwi2c_prepare_transfer)
+    toggleInterrupts(kVoodooI2CStateOff);
+
     if (sleep == THREAD_TIMED_OUT) {
         IOLog("%s::%s Timeout waiting for bus to accept transfer request\n", getName(), bus_device.name);
         initialiseBus();
@@ -502,7 +505,8 @@ IOReturn RefDriver::prepareTransferI2C(VoodooI2CControllerBusMessage* messages, 
 
     if (bus_device.command_error == DW_IC_ERR_TX_ABRT) {
         handleAbortI2C();
-        return kIOReturnError;
+        // DEVIATION from bcba6cb: lost arbitration is retried (kIOReturnNotReady)
+        return (bus_device.abort_source & DW_IC_TX_ARB_LOST) ? kIOReturnNotReady : kIOReturnError;
     }
 
     return kIOReturnNotReady;

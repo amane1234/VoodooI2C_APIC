@@ -138,8 +138,7 @@ void VoodooI2CACPIResourcesParser::parseACPISerialBus(uint8_t const* res, uint32
 }
 
 void VoodooI2CACPIResourcesParser::parseACPIGPIO(uint8_t const* res, uint32_t offset, uint32_t sz) {
-    if (found_gpio_interrupts)
-        return;
+    // DEVIATION from the original: no early return on found_gpio_interrupts (see the per-kind guards below)
     if (offset >= sz)
         return;
     
@@ -176,7 +175,7 @@ void VoodooI2CACPIResourcesParser::parseACPIGPIO(uint8_t const* res, uint32_t of
     memcpy(gpioController, res + offset + resourceOffset, vendorOffset - resourceOffset);
     IOLog("GPIO Controller: %s\n", gpioController);*/
     
-    if (gpio_type == 0) {
+    if (gpio_type == 0 && !found_gpio_interrupts) {
         // GPIOInt
         
         found_gpio_interrupts = true;
@@ -207,11 +206,12 @@ void VoodooI2CACPIResourcesParser::parseACPIGPIO(uint8_t const* res, uint32_t of
             }
         } else {
             switch (gpio_interrupts.interrupt_polarity) {
+                // DEVIATION from the original: ActiveHigh is the rising edge (Linux acpi_dev_get_irq_type)
                 case 0:
-                    irq = IRQ_TYPE_EDGE_FALLING;
+                    irq = IRQ_TYPE_EDGE_RISING;
                     break;
                 case 1:
-                    irq = IRQ_TYPE_EDGE_RISING;
+                    irq = IRQ_TYPE_EDGE_FALLING;
                     break;
                 case 2:
                     irq = IRQ_TYPE_EDGE_BOTH;
@@ -224,7 +224,7 @@ void VoodooI2CACPIResourcesParser::parseACPIGPIO(uint8_t const* res, uint32_t of
         gpio_interrupts.irq_type = irq;
     }
     
-    if (gpio_type == 1) {
+    if (gpio_type == 1 && !found_gpio_io) {
         // GPIOIo
         
         found_gpio_io = true;

@@ -602,6 +602,11 @@ IOReturn VoodooI2CDeviceNub::transferI2CToAddress(VoodooI2CAddressedTransfer *re
         return kIOReturnNotReady;
     }
 
+    // Like readI2C()/writeI2C(): refuse once stop() has run, and keep the nub's gate alive during the transfer
+    IOCommandGate* gate = retainGate();
+    if (!gate)
+        return kIOReturnNotReady;
+
     // The request carries a 7-bit address (checked above). Do not inherit this nub's 10-bit mode:
     // I2C_M_TEN with a 7-bit address would put a different address on the bus.
     UInt16 flags = 0;
@@ -634,6 +639,7 @@ IOReturn VoodooI2CDeviceNub::transferI2CToAddress(VoodooI2CAddressedTransfer *re
         ret = controller->transferI2C(&msg, 1);
     }
 
+    gate->release();
     return ret;
 }
 

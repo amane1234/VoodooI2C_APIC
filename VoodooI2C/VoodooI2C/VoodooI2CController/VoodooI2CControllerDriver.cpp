@@ -21,6 +21,13 @@ OSDefineMetaClassAndStructors(VoodooI2CControllerDriver, IOService);
 void VoodooI2CControllerDriver::free() {
     OSSafeReleaseNULL(device_nubs);
 
+    // The bus lock outlives stop(): a transferI2C() that is still in flight must find it valid. Nobody can hold a
+    // reference to this object any more here.
+    if (i2c_bus_lock) {
+        IOLockFree(i2c_bus_lock);
+        i2c_bus_lock = nullptr;
+    }
+
     super::free();
 }
 
@@ -116,7 +123,9 @@ const struct dwi2c_ops VoodooI2CControllerDriver::core_ops = {
     },
     [](void* c) {
         auto* self = static_cast<VoodooI2CControllerDriver*>(c);
-        self->command_gate->commandWakeup(&self->bus_device.command_complete);
+        IOCommandGate* gate = self->command_gate;
+        if (gate)
+            gate->commandWakeup(&self->bus_device.command_complete);
     },
     [](void* c, uint64_t timeout_ns) {
         auto* self = static_cast<VoodooI2CControllerDriver*>(c);
@@ -229,17 +238,22 @@ IOReturn VoodooI2CControllerDriver::publishNubs() {
 void VoodooI2CControllerDriver::releaseResources() {
     stopI2CInterrupt();
 
-    if (command_gate) {
-        work_loop->removeEventSource(command_gate);
-    }
+    // Take the gate away under the bus lock: a transfer in flight finishes first, a later one sees no gate.
+    // The lock itself is freed in free().
+    IOCommandGate* gate = nullptr;
+    if (i2c_bus_lock)
+        IOLockLock(i2c_bus_lock);
+    gate = command_gate;
+    command_gate = nullptr;
+    if (i2c_bus_lock)
+        IOLockUnlock(i2c_bus_lock);
 
-    OSSafeReleaseNULL(command_gate);
+    if (gate) {
+        if (work_loop)
+            work_loop->removeEventSource(gate);
+        gate->release();
+    }
     OSSafeReleaseNULL(work_loop);
-
-    if (i2c_bus_lock) {
-        IOLockFree(i2c_bus_lock);
-        i2c_bus_lock = nullptr;   // a late setPowerState() or transfer sees "no lock" instead of freed memory
-    }
 }
 
 IOReturn VoodooI2CControllerDriver::setPowerState(unsigned long whichState, IOService *whatDevice) {
@@ -392,11 +406,12 @@ void VoodooI2CControllerDriver::toggleInterrupts(VoodooI2CState enabled) {
 }
 
 IOReturn VoodooI2CControllerDriver::transferI2C(VoodooI2CControllerBusMessage* messages, int number) {
-    if (!command_gate || !i2c_bus_lock) {
+    if (!i2c_bus_lock) {
         return kIOReturnNotReady;
     }
     IOLockLock(i2c_bus_lock);
-    IOReturn ret = command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CControllerDriver::transferI2CGated), messages, &number);
+    // command_gate is checked under the lock: releaseResources() clears it under the same lock
+    IOReturn ret = command_gate ? command_gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CControllerDriver::transferI2CGated), messages, &number) : kIOReturnNotReady;
     IOLockUnlock(i2c_bus_lock);
     return ret;
 }

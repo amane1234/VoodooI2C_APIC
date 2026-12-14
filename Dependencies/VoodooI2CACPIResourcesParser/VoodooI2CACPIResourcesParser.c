@@ -61,8 +61,6 @@ static void parse_serial_bus(VoodooI2CACPIResourcesParser* p, const uint8_t* res
 }
 
 static void parse_gpio(VoodooI2CACPIResourcesParser* p, const uint8_t* res, uint32_t offset, uint32_t sz) {
-    if (p->found_gpio_interrupts)
-        return;
     if (offset >= sz)
         return;
     if (res[offset] != 0x8c)
@@ -85,7 +83,8 @@ static void parse_gpio(VoodooI2CACPIResourcesParser* p, const uint8_t* res, uint
     if (pin_number == 0xFFFF) /* pinNumber 0xFFFF is invalid */
         return;
 
-    if (gpio_type == 0) {
+    /* The first GpioInt and the first GpioIo each count; one kind must not hide the other */
+    if (gpio_type == 0 && !p->found_gpio_interrupts) {
         /* GPIOInt */
         p->found_gpio_interrupts = true;
 
@@ -115,11 +114,12 @@ static void parse_gpio(VoodooI2CACPIResourcesParser* p, const uint8_t* res, uint
             }
         } else {
             switch (p->gpio_interrupts.interrupt_polarity) {
+                /* ActiveHigh is the rising edge, ActiveLow the falling edge (Linux acpi_dev_get_irq_type) */
                 case 0:
-                    irq = IRQ_TYPE_EDGE_FALLING;
+                    irq = IRQ_TYPE_EDGE_RISING;
                     break;
                 case 1:
-                    irq = IRQ_TYPE_EDGE_RISING;
+                    irq = IRQ_TYPE_EDGE_FALLING;
                     break;
                 case 2:
                     irq = IRQ_TYPE_EDGE_BOTH;
@@ -132,7 +132,7 @@ static void parse_gpio(VoodooI2CACPIResourcesParser* p, const uint8_t* res, uint
         p->gpio_interrupts.irq_type = irq;
     }
 
-    if (gpio_type == 1) {
+    if (gpio_type == 1 && !p->found_gpio_io) {
         /* GPIOIo */
         p->found_gpio_io = true;
 
