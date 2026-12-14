@@ -4,6 +4,7 @@
 [submodule "VoodooI2C Satellites/VoodooI2CHID"]
 	path = VoodooI2C Satellites/VoodooI2CHID
 	url = https://github.com/amane1234/VoodooI2CHID.git
+	branch = rust-core
 [submodule "VoodooI2C Satellites/VoodooI2CELAN"]
 	path = VoodooI2C Satellites/VoodooI2CELAN
 	url = https://github.com/VoodooI2C/VoodooI2CELAN.git
