@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO="https://github.com/amane1234/VoodooInput.git"
-REF="${VOODOOINPUT_REF:-b6ab2d53746d659eb3ba08c1cea0ac7c18d3daaf}"
+REF="${VOODOOINPUT_REF:-6576a25fbde68bb259a0788590317ee331b41f3d}"
 
 cd "$(dirname "$0")/.."
 root="$PWD"
