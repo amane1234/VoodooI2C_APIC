@@ -7,6 +7,7 @@ The C cores of VoodooI2C ported to Rust, with their original C ABI, so the C++ d
 | `src/dw.rs` | `VoodooI2CController/DWI2CCore.c` | The DesignWare I2C engine: interrupt handling, FIFO feeding and draining, the enable handshake, transfer sequencing with its completion wait, bus timing |
 | `src/acpi.rs` | `Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c` | Parser of the firmware's resource template (I2C slave, GpioInt, GpioIo); the buffer is untrusted, every field is read only after a bounds check |
 | `src/irq.rs` | `VoodooI2CDevice/VoodooI2CIrqPolicy.c` | Which interrupt a device nub uses: APIC, GPIO or polling |
+| `src/ne.rs` | the body of `VoodooI2CNativeEngine::handleInterruptReport()` (`Multitouch Support/Native`) | Builds the `VoodooInputEvent` from a snapshot of the digitiser transducers: contact count clamp, palm, thumb, Force Touch emulation. The header is `VoodooI2CNativeEngineCore.h`; there is no C file, the original code is `Tests/NativeEngineReference.hpp` |
 
 `no_std`, no allocation, no globals; the object has no undefined symbols (not even memset), and `build-object.sh` fails if one appears. `panic=abort` with a trapping panic handler. The C structs are mirrored with `#[repr(C)]` and their size and offsets are checked at compile time against the C layout. C `bool` fields are read as bytes.
 

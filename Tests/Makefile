@@ -41,6 +41,7 @@ TESTS := dw_unit dw_diff parser_diff irq_policy
 FUZZERS := fuzz_dw fuzz_acpi
 DIFF_CASES ?= 30000
 PARSER_CASES ?= 10000
+NE_CASES ?= 200000
 
 .PHONY: test test-rust rust-object fuzz run-fuzz clean
 
@@ -68,13 +69,14 @@ $(BUILD)/irq_policy: IrqPolicyTests.cpp $(IRQ_SRC) $(IRQ_HEADERS) | $(BUILD)
 # The same tests against the Rust ports (VoodooI2CCoreRust) instead of the C files: the DesignWare engine (unit,
 # differential against the original C++ implementation, fuzz replay), the ACPI parser (differential, fuzz replay) and
 # the interrupt policy (truth table). The Rust object contains all three.
-RUST_TESTS := dw_unit dw_diff parser_diff irq_policy fuzz_dw_replay fuzz_acpi_replay
+RUST_TESTS := dw_unit dw_diff parser_diff irq_policy ne_diff fuzz_dw_replay fuzz_acpi_replay
 
 test-rust: $(addprefix $(RBUILD)/,$(RUST_TESTS))
 	./$(RBUILD)/dw_unit
 	./$(RBUILD)/dw_diff $(DIFF_CASES)
 	./$(RBUILD)/parser_diff $(PARSER_CASES)
 	./$(RBUILD)/irq_policy
+	./$(RBUILD)/ne_diff $(NE_CASES)
 	./$(RBUILD)/fuzz_dw_replay
 	./$(RBUILD)/fuzz_acpi_replay
 
@@ -92,6 +94,10 @@ $(RBUILD)/parser_diff: ParserDiff.cpp ACPIReference.hpp rust-object $(ACPI_HEADE
 
 $(RBUILD)/irq_policy: IrqPolicyTests.cpp rust-object $(IRQ_HEADERS) | $(RBUILD)
 	$(CXX) $(CXXFLAGS) $(SANITIZE) IrqPolicyTests.cpp $(RUST_OBJ) -o $@
+
+# The Native engine's event assembly exists only in Rust: NativeEngineReference.hpp is the code it replaced
+$(RBUILD)/ne_diff: NativeEngineDiff.cpp NativeEngineReference.hpp VoodooInputCompat.h rust-object | $(RBUILD)
+	$(CXX) $(CXXFLAGS) $(SANITIZE) NativeEngineDiff.cpp $(RUST_OBJ) -o $@
 
 # libFuzzer needs clang; these replay the same targets with random inputs (fuzz_replay.c) on any compiler
 $(RBUILD)/fuzz_dw_replay: fuzz_dw.c fuzz_replay.c rust-object $(DW_HEADERS) | $(RBUILD)

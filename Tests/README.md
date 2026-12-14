@@ -8,7 +8,9 @@ Three parts of VoodooI2C are plain C with no IOKit, so the kext and these host t
 | `VoodooI2C/VoodooI2C/VoodooI2CDevice/VoodooI2CIrqPolicy.c` | Which interrupt a device nub uses (APIC, GPIO or polling), the pins above `0x2f` rule, the pad-lock switch, `-vi2c-force-apic`/`-vi2c-force-polling` | `VoodooI2CDeviceNub.cpp` |
 | `Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c` | Parser for the firmware's resource template (I2C slave, GpioInt, GpioIo) | `VoodooI2CDeviceNub.cpp` |
 
-All three are also ported to Rust (`VoodooI2CCoreRust/`, same C ABI, one object); **the kext links the Rust object**, and the C files above are the references. `make -C Tests test-rust` runs the same tests against it: `DWI2CTests.c`, the differential tests against the original C++ (`DWDiff.cpp`, `ParserDiff.cpp`), `IrqPolicyTests.cpp`, and a replay of `fuzz_dw.c`/`fuzz_acpi.c` with 100,000 random inputs each (`fuzz_replay.c`, no libFuzzer needed).
+The event assembly of the native multitouch engine (`Multitouch Support/Native/VoodooI2CNativeEngineCore.h`) exists only in Rust, and `NativeEngineDiff.cpp` compares it with `NativeEngineReference.hpp`, the code it replaced: 200,000 random events (a stylus first or not, missing transducers, palms, buttons, the full 16-bit range, more transducers than fit) must give the same `VoodooInputEvent` and the same number of Force Click questions.
+
+All three C cores are also ported to Rust (`VoodooI2CCoreRust/`, same C ABI, one object); **the kext links the Rust object**, and the C files above are the references. `make -C Tests test-rust` runs the same tests against it: `DWI2CTests.c`, the differential tests against the original C++ (`DWDiff.cpp`, `ParserDiff.cpp`), `IrqPolicyTests.cpp`, and a replay of `fuzz_dw.c`/`fuzz_acpi.c` with 100,000 random inputs each (`fuzz_replay.c`, no libFuzzer needed).
 
 ```bash
 make -C Tests test

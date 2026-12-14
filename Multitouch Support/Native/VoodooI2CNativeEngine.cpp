@@ -7,9 +7,35 @@
 //
 
 #include "VoodooI2CNativeEngine.hpp"
+#include "VoodooI2CNativeEngineCore.h"
 
 #define super VoodooI2CMultitouchEngine
 OSDefineMetaClassAndStructors(VoodooI2CNativeEngine, VoodooI2CMultitouchEngine);
+
+// The Rust core (VoodooI2CNativeEngineCore.h) fills VoodooInputEvent through a mirror of these structs
+static_assert(sizeof(vi2c_ne_transducer) == 24, "vi2c_ne_transducer layout");
+static_assert(sizeof(TouchCoordinates) == 12, "TouchCoordinates layout");
+static_assert(sizeof(VoodooInputTransducer) == 56, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, fingerType) == 8, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, secondaryId) == 12, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, type) == 16, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, isValid) == 20, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, supportsPressure) == 23, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, currentCoordinates) == 24, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, previousCoordinates) == 36, "VoodooInputTransducer layout");
+static_assert(offsetof(VoodooInputTransducer, maxPressure) == 48, "VoodooInputTransducer layout");
+static_assert(offsetof(TouchCoordinates, y) == 4 && offsetof(TouchCoordinates, pressure) == 8 && offsetof(TouchCoordinates, width) == 9, "TouchCoordinates layout");
+static_assert(offsetof(VoodooInputEvent, timestamp) == 8, "VoodooInputEvent layout");
+static_assert(offsetof(VoodooInputEvent, transducers) == 16, "VoodooInputEvent layout");
+static_assert(sizeof(VoodooInputEvent) == 576, "VoodooInputEvent layout");
+static_assert(VOODOO_INPUT_MAX_TRANSDUCERS == 10, "the core clamps to 10 transducers");
+static_assert(MT2FingerType::kMT2FingerTypeThumb == 1 && MT2FingerType::kMT2FingerTypeIndexFinger == 2 && MT2FingerType::kMT2FingerTypePalm == 6, "finger types");
+static_assert(VoodooInputTransducerType::STYLUS == 0 && VoodooInputTransducerType::FINGER == 1, "transducer types");
+static_assert(kDigitiserTransducerFinger == VI2C_NE_TRANSDUCER_FINGER && kDigitiserTransducerStylus == VI2C_NE_TRANSDUCER_STYLUS, "digitiser transducer types");
+
+bool VoodooI2CNativeEngine::forceClickEnabled(void* engine) {
+    return static_cast<VoodooI2CNativeEngine*>(engine)->isForceClickEnabled();
+}
 
 MultitouchReturn VoodooI2CNativeEngine::handleInterruptReport(VoodooI2CMultitouchEvent event, AbsoluteTime timestamp) {
     if (!voodooInputInstance) {
@@ -19,95 +45,40 @@ MultitouchReturn VoodooI2CNativeEngine::handleInterruptReport(VoodooI2CMultitouc
     if (!event.transducers)
         return MultitouchReturnBreak;
 
-    auto* firstTransducer = static_cast<VoodooI2CDigitiserTransducer*>(event.transducers->getObject(0));
-    if (!firstTransducer)
+    // Copy what the core reads out of the transducer objects: the first one and up to ten after it
+    const unsigned int total = event.transducers->getCount();
+    const unsigned int snapshot_count = total < VI2C_NE_MAX_SNAPSHOT ? total : VI2C_NE_MAX_SNAPSHOT;
+    vi2c_ne_transducer snapshot[VI2C_NE_MAX_SNAPSHOT];
+    memset(snapshot, 0, sizeof(snapshot));
+
+    for (unsigned int i = 0; i < snapshot_count; ++i) {
+        auto* transducer = static_cast<VoodooI2CDigitiserTransducer*>(event.transducers->getObject(i));
+        if (!transducer)
+            continue;
+
+        vi2c_ne_transducer& copy = snapshot[i];
+        copy.present = 1;
+        copy.type = transducer->type;
+        copy.is_valid = transducer->is_valid;
+        copy.has_secondary_button = transducer->has_secondary_button;
+        copy.secondary_id = transducer->secondary_id;
+        copy.confidence = transducer->confidence.value();
+        copy.tip_switch = transducer->tip_switch.value();
+        copy.physical_button = transducer->physical_button.value();
+        copy.x = transducer->coordinates.x.value();
+        copy.last_x = transducer->coordinates.x.last.value;
+        copy.y = transducer->coordinates.y.value();
+        copy.last_y = transducer->coordinates.y.last.value;
+        copy.pressure = transducer->tip_pressure.value();
+        copy.last_pressure = transducer->tip_pressure.last.value;
+    }
+
+    if (!vi2c_ne_build_event(snapshot, snapshot_count, total, event.contact_count, timestamp, forceClickEnabled, this, &message))
         return MultitouchReturnBreak;
 
-    const unsigned int firstFinger = firstTransducer->type == kDigitiserTransducerStylus ? 1 : 0;
-    const unsigned int available = event.transducers->getCount() - firstFinger;
-    unsigned int count = event.contact_count;
-    if (count > available)
-        count = available;
-    if (count > VOODOO_INPUT_MAX_TRANSDUCERS)
-        count = VOODOO_INPUT_MAX_TRANSDUCERS;
-
-    message.timestamp = timestamp;
-    message.contact_count = static_cast<UInt8>(count);
-    memset(message.transducers, 0, sizeof(message.transducers));
-
-    const bool buttonDown = firstTransducer->physical_button.value() != 0;
-    const bool emulateForceClick = count && buttonDown && !firstTransducer->has_secondary_button && isForceClickEnabled();
-    int valid_touch_count = 0;
-
-    for (unsigned int i = 0; i < count; ++i) {
-        auto* transducer = static_cast<VoodooI2CDigitiserTransducer*>(event.transducers->getObject(firstFinger + i));
-        VoodooInputTransducer* inputTransducer = &message.transducers[i];
-        
-        if (!transducer) {
-            continue;
-        }
-        
-        inputTransducer->fingerType = (MT2FingerType) (kMT2FingerTypeIndexFinger + (i % 4));
-        inputTransducer->secondaryId = transducer->secondary_id;
-        
-        inputTransducer->type = (transducer->type == DigitiserTransducerType::kDigitiserTransducerFinger) ? VoodooInputTransducerType::FINGER : VoodooInputTransducerType::STYLUS;
-        
-        inputTransducer->isValid = transducer->is_valid;
-        if (inputTransducer->isValid) {
-            valid_touch_count++;
-        }
-        
-        if (!transducer->confidence.value()) {
-            inputTransducer->fingerType = kMT2FingerTypePalm;
-        }
-        
-        inputTransducer->isTransducerActive = transducer->tip_switch.value();
-        inputTransducer->isPhysicalButtonDown = (transducer->physical_button.value() & 0x1) != 0;
-        
-        inputTransducer->currentCoordinates.x = transducer->coordinates.x.value();
-        inputTransducer->previousCoordinates.x = transducer->coordinates.x.last.value;
-        
-        inputTransducer->currentCoordinates.y = transducer->coordinates.y.value();
-        inputTransducer->previousCoordinates.y = transducer->coordinates.y.last.value;
-        inputTransducer->supportsPressure = false;
-        inputTransducer->timestamp = timestamp;
-
-        // TODO: does VoodooI2C know width(s)? how does it measure pressure?
-        inputTransducer->currentCoordinates.width = transducer->tip_pressure.value() / 2;
-        inputTransducer->previousCoordinates.width = transducer->tip_pressure.last.value / 2;
-
-        inputTransducer->currentCoordinates.pressure = transducer->tip_pressure.value();
-        inputTransducer->previousCoordinates.pressure = transducer->tip_pressure.last.value;
-
-        // Force Touch emulation
-        // The button state is saved in the first transducer
-        // Disable Force Touch emulation for two-button trackpads
-        if (emulateForceClick) {
-            inputTransducer->supportsPressure = true;
-            inputTransducer->isPhysicalButtonDown = false;
-            inputTransducer->currentCoordinates.pressure = 0xff;
-            inputTransducer->currentCoordinates.width = 10;
-        }
-    }
-    
-    // set the thumb to improve 4F pinch and spread gesture and cross-screen dragging
-    if (count && (valid_touch_count >= 4 || buttonDown)) {
-        // simple thumb detection: to find the lowest finger touch in the vertical direction.
-        UInt32 y_max = 0;
-        unsigned int thumb_index = 0;
-        for (unsigned int i = 0; i < count; ++i) {
-            VoodooInputTransducer* inputTransducer = &message.transducers[i];
-            if (inputTransducer->isValid && inputTransducer->currentCoordinates.y >= y_max) {
-                y_max = inputTransducer->currentCoordinates.y;
-                thumb_index = i;
-            }
-        }
-        message.transducers[thumb_index].fingerType = kMT2FingerTypeThumb;
-    }
-        
     super::messageClient(kIOMessageVoodooInputMessage, voodooInputInstance, &message, sizeof(VoodooInputEvent));
-    
-    if (firstTransducer->has_secondary_button) {
+
+    if (snapshot[0].has_secondary_button) {
         RelativePointerEvent buttonEvent;
         buttonEvent.dx = 0;
         buttonEvent.dy = 0;

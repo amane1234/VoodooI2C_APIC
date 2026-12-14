@@ -31,6 +31,7 @@ class EXPORT VoodooI2CNativeEngine : public VoodooI2CMultitouchEngine {
     AbsoluteTime nextForceClickPropertyLookup = 0;
 
     bool isForceClickEnabled();
+    static bool forceClickEnabled(void* engine);
  public:
     bool start(IOService* provider) override;
     void stop(IOService* provider) override;
