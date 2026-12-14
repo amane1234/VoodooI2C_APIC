@@ -8,6 +8,9 @@
 //  whether VoodooGPIO can program the pad. Plain C with no IOKit; Tests/IrqPolicyTests.cpp checks the whole
 //  truth table against the original code.
 //
+//  The kext links the Rust port of VoodooI2CIrqPolicy.c (IrqPolicyRust/), which exports these same functions;
+//  the C file is the reference and is what `make -C Tests test` builds.
+//
 
 #ifndef VoodooI2CIrqPolicy_h
 #define VoodooI2CIrqPolicy_h

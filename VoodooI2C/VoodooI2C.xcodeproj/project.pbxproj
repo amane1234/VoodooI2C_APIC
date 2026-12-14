@@ -18,7 +18,6 @@
 		AC0AD4581F3842800070A642 /* VoodooI2CDeviceNub.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */; };
 		AC0AD4591F3842800070A642 /* VoodooI2CDeviceNub.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */; };
 		D00FA53278D91DC3A13E2399 /* VoodooI2CIrqPolicy.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AB6A8BDC1C2240798D312F1 /* VoodooI2CIrqPolicy.h */; };
-		303E58DE722B02F9D544E105 /* VoodooI2CIrqPolicy.c in Sources */ = {isa = PBXBuildFile; fileRef = 0EDE84710F6EED18412962B7 /* VoodooI2CIrqPolicy.c */; };
 		AC0E75761F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0E75741F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp */; };
 		AC0E75771F69997B002268D0 /* VoodooI2CDigitiserTransducer.hpp in Headers */ = {isa = PBXBuildFile; fileRef = AC0E75751F69997B002268D0 /* VoodooI2CDigitiserTransducer.hpp */; };
 		AC0E757A1F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC0E75781F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp */; };
@@ -472,6 +471,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AC2603BA1F2F294000CF238F /* Build configuration list for PBXNativeTarget "VoodooI2C" */;
 			buildPhases = (
+				C0DE0007000000000000AA03 /* Build Rust IRQ policy */,
 				AC2603AB1F2F294000CF238F /* Sources */,
 				AC2603AC1F2F294000CF238F /* Frameworks */,
 				AC2603AD1F2F294000CF238F /* Headers */,
@@ -665,6 +665,21 @@
 			shellPath = /bin/sh;
 			shellScript = "cd \"${TARGET_BUILD_DIR}\"\n\n# Find kexts\ndist=()\nfor i in *.kext; do\n    dist+=($i)\ndone\n\n# Move debug symbols to dSYM folder\nif [ -d \"$DWARF_DSYM_FILE_NAME\" ]; then\n  rm -rf dSYM\n  mkdir dSYM\n  find . -name \"*.dSYM\" -exec mv \"{}\" dSYM/ \\;\n  dist+=(dSYM);\nfi\n\n#zip\narchive=\"VoodooI2C-${CURRENT_PROJECT_VERSION}-$(echo $CONFIGURATION | tr /a-z/ /A-Z/).zip\"\nrm -rf *.zip\nzip -qry -FS \"${archive}\" \"${dist[@]}\"\n";
 		};
+		C0DE0007000000000000AA03 /* Build Rust IRQ policy */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust IRQ policy";
+			outputPaths = (
+				"$(SRCROOT)/../IrqPolicyRust/target/obj/vi2c_irq_policy.o",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Builds the Rust interrupt policy (IrqPolicyRust) into one object that is linked into the kext (OTHER_LDFLAGS)\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nTARGET=x86_64-apple-darwin \"${SRCROOT}/../IrqPolicyRust/build-object.sh\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -675,7 +690,6 @@
 				AC0E757A1F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp in Sources */,
 				AC0E75761F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp in Sources */,
 				AC0AD4581F3842800070A642 /* VoodooI2CDeviceNub.cpp in Sources */,
-				303E58DE722B02F9D544E105 /* VoodooI2CIrqPolicy.c in Sources */,
 				ACF810E81F3304720031A6F5 /* VoodooI2CControllerNub.cpp in Sources */,
 				AC6268941F2F6CF1000CBF2D /* VoodooI2CController.cpp in Sources */,
 				AC09557B1F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c in Sources */,
@@ -853,6 +867,7 @@
 				CURRENT_PROJECT_VERSION = 2.9.1;
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../Dependencies/VoodooInput/Debug/VoodooInput.kext/Contents/Resources";
 				INFOPLIST_FILE = VoodooI2C/Info.plist;
+				OTHER_LDFLAGS = "$(SRCROOT)/../IrqPolicyRust/target/obj/vi2c_irq_policy.o";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/../MacKernelSDK/Library/x86_64",
@@ -878,6 +893,7 @@
 				CURRENT_PROJECT_VERSION = 2.9.1;
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../Dependencies/VoodooInput/Debug/VoodooInput.kext/Contents/Resources";
 				INFOPLIST_FILE = VoodooI2C/Info.plist;
+				OTHER_LDFLAGS = "$(SRCROOT)/../IrqPolicyRust/target/obj/vi2c_irq_policy.o";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/../MacKernelSDK/Library/x86_64",

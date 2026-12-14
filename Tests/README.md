@@ -6,6 +6,7 @@ Three parts of VoodooI2C are plain C with no IOKit, so the kext and these host t
 |---|---|---|
 | `VoodooI2C/VoodooI2C/VoodooI2CController/DWI2CCore.c` | The DesignWare I2C engine: interrupt handling, TX/RX FIFO feeding and draining, the enable handshake, transfer sequencing with its completion wait, bus timing | `VoodooI2CControllerDriver.cpp` (registry properties, interrupt registration, command gate, power management, nub publication) |
 | `VoodooI2C/VoodooI2C/VoodooI2CDevice/VoodooI2CIrqPolicy.c` | Which interrupt a device nub uses (APIC, GPIO or polling), the pins above `0x2f` rule, the pad-lock switch, `-vi2c-force-apic`/`-vi2c-force-polling` | `VoodooI2CDeviceNub.cpp` |
+| `IrqPolicyRust/` | The same interrupt policy ported to Rust (same C ABI); the kext links this one. `make -C Tests test-rust` runs `IrqPolicyTests.cpp` against it | `VoodooI2CDeviceNub.cpp` |
 | `Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c` | Parser for the firmware's resource template (I2C slave, GpioInt, GpioIo) | `VoodooI2CDeviceNub.cpp` |
 
 ```bash

@@ -51,6 +51,9 @@ jobs:
       run: |
         bash ./scripts/bootstrap_voodooinput.sh
 
+    - name: Rust target for the interrupt policy
+      run: rustup target add x86_64-apple-darwin
+
     - name: Apply VoodooGPIO patches
       run: bash ./scripts/apply_patches.sh
 

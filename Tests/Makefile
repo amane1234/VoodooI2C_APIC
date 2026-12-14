@@ -33,12 +33,15 @@ ACPI_HEADERS := $(ACPI)/VoodooI2CACPIResourcesParser.h $(ACPI)/linuxirq.hpp
 IRQ_SRC := $(DEV)/VoodooI2CIrqPolicy.c
 IRQ_HEADERS := $(DEV)/VoodooI2CIrqPolicy.h $(ACPI)/linuxirq.hpp
 
+IRQ_RUST_DIR := ../IrqPolicyRust
+IRQ_RUST_OBJ := $(IRQ_RUST_DIR)/target/obj/vi2c_irq_policy.o
+
 TESTS := dw_unit dw_diff parser_diff irq_policy
 FUZZERS := fuzz_dw fuzz_acpi
 DIFF_CASES ?= 30000
 PARSER_CASES ?= 10000
 
-.PHONY: test fuzz run-fuzz clean
+.PHONY: test test-rust irq-rust-object fuzz run-fuzz clean
 
 test: $(addprefix $(BUILD)/,$(TESTS))
 	./$(BUILD)/dw_unit
@@ -60,6 +63,16 @@ $(BUILD)/parser_diff: ParserDiff.cpp ACPIReference.hpp $(ACPI_SRC) $(ACPI_HEADER
 $(BUILD)/irq_policy: IrqPolicyTests.cpp $(IRQ_SRC) $(IRQ_HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -c $(IRQ_SRC) -o $(BUILD)/irq.o
 	$(CXX) $(CXXFLAGS) $(SANITIZE) IrqPolicyTests.cpp $(BUILD)/irq.o -o $@
+
+# The same truth-table test against the Rust port of the policy (IrqPolicyRust) instead of VoodooI2CIrqPolicy.c
+test-rust: $(BUILD)/irq_policy_rust
+	./$(BUILD)/irq_policy_rust
+
+irq-rust-object:
+	$(IRQ_RUST_DIR)/build-object.sh
+
+$(BUILD)/irq_policy_rust: IrqPolicyTests.cpp irq-rust-object $(IRQ_HEADERS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(SANITIZE) IrqPolicyTests.cpp $(IRQ_RUST_OBJ) -o $@
 
 fuzz: $(addprefix $(BUILD)/,$(FUZZERS))
 
