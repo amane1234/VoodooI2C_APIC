@@ -92,11 +92,11 @@ rust-fuzz-lib:
 
 fuzz: $(addprefix $(BUILD)/,$(FUZZERS))
 
-$(BUILD)/fuzz_dw: fuzz_dw.c rust-fuzz-lib $(DW_HEADERS) | $(BUILD)
-	$(CC) $(CFLAGS) $(SANITIZE) -fsanitize=fuzzer fuzz_dw.c $(FUZZ_LIB) -o $@
+$(BUILD)/fuzz_dw: fuzz_dw.c fuzz_stubs.c rust-fuzz-lib $(DW_HEADERS) | $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) -fsanitize=fuzzer fuzz_dw.c fuzz_stubs.c $(FUZZ_LIB) -o $@
 
-$(BUILD)/fuzz_acpi: fuzz_acpi.c rust-fuzz-lib $(ACPI_HEADERS) | $(BUILD)
-	$(CC) $(CFLAGS) $(SANITIZE) -fsanitize=fuzzer fuzz_acpi.c $(FUZZ_LIB) -o $@
+$(BUILD)/fuzz_acpi: fuzz_acpi.c fuzz_stubs.c rust-fuzz-lib $(ACPI_HEADERS) | $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) -fsanitize=fuzzer fuzz_acpi.c fuzz_stubs.c $(FUZZ_LIB) -o $@
 
 run-fuzz: fuzz
 	@for f in $(FUZZERS); do \
