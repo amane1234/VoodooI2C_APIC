@@ -26,10 +26,6 @@ xcuserdata/
 .DS_Store
 VoodooI2C\ Satellites/*
 Dependencies/VoodooInput/*
-docs/index.html
-docs/search.json
-docs/xml/*
-
 /MacKernelSDK
 .vscode/
 .editorconfig
@@ -38,4 +34,3 @@ Tests/build/
 Tests/crash-*
 Tests/leak-*
 Tests/timeout-*
-Tests/build-rust/

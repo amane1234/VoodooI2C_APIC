@@ -1,4 +1,4 @@
-// Differential test: the C core (DWI2CCore.c) and the original C++ engine (DWReference.hpp) run the same
+// Differential test: the Rust core (dw.rs) and the original C++ engine (DWReference.hpp) run the same
 // randomly generated scenarios on identical simulated controllers. Every register access, delay, sleep,
 // wakeup and log line must be the same, in the same order, and so must the results, the data and the final
 // driver state.

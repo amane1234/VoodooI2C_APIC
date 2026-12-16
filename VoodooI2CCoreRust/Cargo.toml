@@ -2,7 +2,7 @@
 name = "voodoo_i2c_core"
 version = "0.1.0"
 edition = "2021"
-description = "VoodooI2C cores in Rust: interrupt policy, ACPI resource parser and DesignWare I2C engine (C ABI)"
+description = "VoodooI2C cores in Rust: interrupt policy, ACPI resource parser, DesignWare I2C engine and multitouch event assembly (C ABI)"
 publish = false
 
 [lib]

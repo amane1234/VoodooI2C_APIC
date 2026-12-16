@@ -6,7 +6,7 @@
 //  Copyright © 2017 Alexandre Daoud. All rights reserved.
 //
 //  The DesignWare transfer engine (interrupt handling, FIFO feeding and draining, bus timing, transfer
-//  sequencing) is plain C in DWI2CCore.c. This file is the IOKit side: registry properties, the interrupt
+//  sequencing) is in Rust (VoodooI2CCoreRust/src/dw.rs, interface DWI2CCore.h). This file is the IOKit side: registry properties, the interrupt
 //  registration, the command gate and lock, power management, and the nub publication. It hands the core
 //  its register access, time and sleep primitives through dwi2c_ops.
 //

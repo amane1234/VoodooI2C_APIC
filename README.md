@@ -17,7 +17,7 @@ Behaviour of the Linux drivers (i2c-designware, i2c-hid, hid-multitouch, gpiolib
 
 | Change | Boot argument | Where |
 |---|---|---|
-| After a transfer, if the DesignWare master is still active for 20 ms (`IC_STATUS.MASTER_ACTIVITY`), log `Controller active after transfer, recovering` and re-initialise the controller instead of just disabling it (Linux `i2c_dw_is_controller_active()`). Always on | none | `DWI2CCore.c`, `dw.rs` |
+| After a transfer, if the DesignWare master is still active for 20 ms (`IC_STATUS.MASTER_ACTIVITY`), log `Controller active after transfer, recovering` and re-initialise the controller instead of just disabling it (Linux `i2c_dw_is_controller_active()`). Always on | none | `dw.rs` |
 | I2C-HID quirks of Linux that were missing: `BAD_INPUT_SIZE` (take the whole read when the length field is wrong), `NO_WAKEUP_AFTER_RESET`, `RE_POWER_ON`, and their table entries (ELAN, ITE, QTEC, Cirque D0C1, BLTP7853, Hantick). As in Linux, SET_POWER(ON) is now sent after the RESET unless the quirk says not to. Always on | none | [VoodooI2CHID](https://github.com/amane1234/VoodooI2CHID) |
 | Bus speed from the devices on the bus: the slowest I2C slave's ConnectionSpeed, rounded down; the Linux lists of devices that need 400 kHz (`MSSL1680`) or 100 kHz (some ELAN touchpads) override it. Only the standard mode (100 kHz) is selected; 1 MHz and above stay at 400 kHz. On by default, as in Linux | `-vi2c-no-acpi-speed` turns it off | `VoodooI2CBusSpeed.h`, `VoodooI2CControllerDriver.cpp` |
 | Sticky fingers: if a report leaves a finger down and no report follows for 100 ms, all contacts are released (Linux `MT_QUIRK_STICKY_FINGERS`). On by default | `-vi2c-no-sticky-release` turns it off | VoodooI2CHID |
@@ -26,9 +26,9 @@ Behaviour of the Linux drivers (i2c-designware, i2c-hid, hid-multitouch, gpiolib
 
 Not taken: `ignore_wake` (VoodooI2C does not arm wake pads), a 1 MHz bus (Fast Mode Plus needs its own SCL counts), the GPIO SCL recovery of Linux (macOS has no pin control for the pads).
 
-### C core
+### Rust core
 
-The parts of the driver that decide things or parse untrusted bytes are plain C with no IOKit (the DesignWare transfer engine, the interrupt source decision and the ACPI resource parser), with thin C++ shims for the IOKit side. They are tested on the host against the original C++ code; see [Tests/README.md](Tests/README.md). The behavior on the bus is unchanged.
+The parts of the driver that decide things or parse untrusted bytes (the DesignWare transfer engine, the interrupt source decision, the ACPI resource parser and the multitouch event assembly) are written in Rust ([VoodooI2CCoreRust](VoodooI2CCoreRust/README.md)), with thin C++ for the IOKit side. They are tested on the host against the original C++ code; see [Tests/README.md](Tests/README.md).
 
 ### Tested hardware
 
@@ -127,10 +127,10 @@ Notes:
 
 ### Building
 
-macOS with Xcode is required. Clone `main` with submodules, so that the modified VoodooI2CHID is included:
+macOS with Xcode is required. Clone `rust-core` with submodules, so that the modified VoodooI2CHID is included:
 
 ```bash
-git clone --recursive -b main https://github.com/amane1234/VoodooI2C_APIC.git
+git clone --recursive -b rust-core https://github.com/amane1234/VoodooI2C_APIC.git
 ```
 
 ```bash
@@ -159,7 +159,7 @@ xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C -configuration Rel
 
 `Dependencies/VoodooInput/<configuration>/VoodooInput.kext` has to exist for the configuration you build (`scripts/bootstrap_voodooinput.sh` builds Debug and Release). The build stops with an error if it is missing, because a `VoodooI2C.kext` without VoodooInput loads but never creates a touchpad.
 
-The kexts are written to `build/Release/`. The GitHub Actions workflow (`.github/workflows/main.yml`, which applies the patches the same way) builds the same way on pushes to `main`.
+The kexts are written to `build/Release/`. The GitHub Actions workflow (`.github/workflows/main.yml`, which applies the patches the same way) builds the same way on pull requests, releases and manual runs.
 
 ## What is VoodooI2C?
 

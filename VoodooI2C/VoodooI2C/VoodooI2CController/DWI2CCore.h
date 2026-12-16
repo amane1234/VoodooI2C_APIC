@@ -2,12 +2,12 @@
 //  DWI2CCore.h
 //  VoodooI2C
 //
-//  Synopsys DesignWare I2C controller engine in plain C11: interrupt handling, FIFO feeding and draining,
+//  Synopsys DesignWare I2C controller engine, C interface: interrupt handling, FIFO feeding and draining,
 //  bus enable handshake, transfer sequencing with its completion wait, and bus timing derivation. It
 //  contains the logic that used to be in VoodooI2CControllerDriver.cpp and nothing from IOKit: register
-//  access, delays, time, sleeping and logging come in through struct dwi2c_ops. The kext links this file;
-//  the host tests under Tests/ drive it against a simulated controller and compare it with the original
-//  C++ implementation.
+//  access, delays, time, sleeping and logging come in through struct dwi2c_ops. The implementation is
+//  VoodooI2CCoreRust/src/dw.rs; the host tests under Tests/ drive it against a simulated controller and compare it
+//  with the original C++ implementation.
 //
 //  Locking and context rules are those of the C++ driver: dwi2c_handle_interrupt() runs in direct interrupt
 //  context (it must not block or allocate; the ops it uses are read_reg, write_reg and wake), everything

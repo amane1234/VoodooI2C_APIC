@@ -215,7 +215,7 @@ IOReturn VoodooI2CDeviceNub::validateAPICInterrupt(bool prefer_gpio) {
                           (interrupt_pin = reinterpret_cast<const UInt16*>(interrupt_data->getBytesNoCopy(0, sizeof(UInt16))));
     const UInt16 pin = have_pin ? *interrupt_pin : 0;
 
-    // What to do with the pin is decided in VoodooI2CIrqPolicy.c
+    // What to do with the pin is decided in VoodooI2CCoreRust/src/irq.rs
     const vi2c_apic_decision decision = vi2c_irq_decide_apic(have_pin, pin, prefer_gpio, checkKernelArg("-vi2c-force-apic"));
 
     switch (decision.verdict) {

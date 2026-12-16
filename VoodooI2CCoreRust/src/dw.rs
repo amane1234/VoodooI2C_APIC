@@ -1,12 +1,12 @@
-//! DWI2CCore.c in Rust: the Synopsys DesignWare I2C controller engine: interrupt handling, FIFO feeding and
+//! The Synopsys DesignWare I2C controller engine: interrupt handling, FIFO feeding and
 //! draining, the bus enable handshake, transfer sequencing with its completion wait, and bus timing derivation.
 //! The same functions and C ABI as DWI2CCore.h; register access, delays, time, sleeping and logging come in
-//! through struct dwi2c_ops, as before.
+//! through struct dwi2c_ops, as declared there.
 //!
-//! Context rules are those of the C driver: dwi2c_handle_interrupt() runs in direct interrupt context (it must not
+//! Context rules are those of the C++ driver: dwi2c_handle_interrupt() runs in direct interrupt context (it must not
 //! block or allocate; the ops it uses are read_reg, write_reg and wake) while a transfer waits on another thread, so
 //! no Rust reference to the bus is ever created: everything goes through the raw pointer, and command_complete is an
-//! atomic with the orderings of the C code.
+//! atomic with the release/acquire orderings.
 
 use core::ffi::{c_char, c_int};
 use core::mem::{offset_of, size_of};

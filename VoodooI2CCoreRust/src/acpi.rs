@@ -1,4 +1,4 @@
-//! VoodooI2CACPIResourcesParser.c in Rust: the parser for the ACPI resource template (_CRS, or the buffer a _DSM
+//! The parser for the ACPI resource template (_CRS, or the buffer a _DSM
 //! returns) of an I2C slave: its I2C serial bus declaration and the first GpioInt / GpioIo. The buffer comes from
 //! firmware and is untrusted: every field is read only after checking that it lies inside the buffer (and inside
 //! its descriptor). The descriptors are walked in a loop, small resources are skipped by their own length.

@@ -1,4 +1,4 @@
-// Unit tests for DWI2CCore.c on the simulated controller (FakeDW.h). They check what a transfer must do on
+// Unit tests for the DesignWare engine (dw.rs) on the simulated controller (FakeDW.h). They check what a transfer must do on
 // the wire (bytes, STOP and RESTART placement, FIFO limits), the timing math, error handling, the lost
 // wakeup fix and the argument checks. DWDiff.cpp separately proves the core equals the original C++.
 

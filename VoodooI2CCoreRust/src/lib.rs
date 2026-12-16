@@ -1,13 +1,13 @@
-//! VoodooI2C's C cores in Rust, with their original C ABI:
+//! The cores of VoodooI2C in Rust, with a C ABI for the C++ drivers:
 //!
-//! - `irq`: VoodooI2CIrqPolicy.c, which interrupt a device nub uses (APIC, GPIO or polling)
-//! - `acpi`: VoodooI2CACPIResourcesParser.c, the parser of the firmware's resource template
-//! - `dw`: DWI2CCore.c, the DesignWare I2C engine
-//! - `ne`: the event assembly of VoodooI2CNativeEngine (from Multitouch Support), with no C file to compare with
+//! - `irq`: VoodooI2CIrqPolicy.h, which interrupt a device nub uses (APIC, GPIO or polling)
+//! - `acpi`: VoodooI2CACPIResourcesParser.h, the parser of the firmware's resource template
+//! - `dw`: DWI2CCore.h, the DesignWare I2C engine
+//! - `ne`: the event assembly of VoodooI2CNativeEngine (from Multitouch Support), declared in VoodooI2CNativeEngineCore.h
 //!
-//! The C files stay in the repository as the references the host tests compare against. All of it is
+//! The host tests compare them with the original C++ code. All of it is
 //! `no_std`, allocates nothing and has no globals; the object needs nothing from the kernel except
-//! memset/memcpy, and the C++ side is unchanged. `panic=abort` with a trapping panic handler.
+//! memset/memcpy, `panic=abort` with a trapping panic handler.
 #![cfg_attr(not(test), no_std)]
 #![allow(non_camel_case_types, clippy::missing_safety_doc)]
 

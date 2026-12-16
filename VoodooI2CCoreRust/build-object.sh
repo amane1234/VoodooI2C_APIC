@@ -1,7 +1,6 @@
 #!/bin/sh
-# Builds target/obj/voodoo_i2c_core.o: one object with the vi2c_irq_*, vi2c_acpi_* and dwi2c_* functions and
-# nothing else, the file to link into the kext in place of VoodooI2CIrqPolicy.c, VoodooI2CACPIResourcesParser.c
-# and DWI2CCore.c.
+# Builds target/obj/voodoo_i2c_core.o: one object with the vi2c_irq_*, vi2c_acpi_*, vi2c_ne_* and dwi2c_* functions
+# and nothing else, the file to link into the kext.
 #
 #   ./build-object.sh                              # for the host
 #   TARGET=x86_64-apple-darwin ./build-object.sh   # for the kext (needs: rustup target add x86_64-apple-darwin)

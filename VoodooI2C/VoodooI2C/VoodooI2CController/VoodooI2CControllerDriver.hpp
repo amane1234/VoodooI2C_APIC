@@ -20,7 +20,7 @@
 #include "../VoodooI2CDevice/VoodooI2CDeviceNub.hpp"
 #include "../../../Dependencies/helpers.hpp"
 
-/* The transfer engine itself is plain C (DWI2CCore.c); these are its types under the names this driver
+/* The transfer engine itself is in Rust (dw.rs, interface DWI2CCore.h); these are its types under the names this driver
  * has always used. */
 typedef dwi2c_message VoodooI2CControllerBusMessage;
 typedef dwi2c_bus_config VoodooI2CControllerBusConfig;

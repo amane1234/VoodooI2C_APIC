@@ -1,4 +1,4 @@
-// Truth-table test for VoodooI2CIrqPolicy.c. REF_* below is the interrupt selection of VoodooI2CDeviceNub as it
+// Truth-table test for the interrupt policy (irq.rs). REF_* below is the interrupt selection of VoodooI2CDeviceNub as it
 // was before the policy moved to C (getDeviceResources, validateAPICInterrupt, attach, getInterruptType at
 // commit bcba6cb), transcribed with the IOKit calls replaced by the inputs of the case. The test enumerates every
 // combination of what the firmware declares, the boot arguments and the pad state, runs the original and the

@@ -1,4 +1,4 @@
-// libFuzzer target: random controller configuration, faults and message lists against the C core on the
+// libFuzzer target: random controller configuration, faults and message lists against the Rust core on the
 // simulated controller. The message buffers are exact-size heap allocations so ASan reports any write
 // outside what a message asked for, whatever the (possibly lying) controller does. With an honest
 // controller the transfer must succeed and move exactly the right bytes.

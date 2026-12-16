@@ -363,7 +363,7 @@ static bool fdw_logged(const fdw* f, const char* needle) {
     return false;
 }
 
-/* ---- the C core on this fake ---- */
+/* ---- the core on this fake ---- */
 
 static uint32_t core_read(void* c, uint32_t r) { return fdw_read((fdw*) c, r); }
 static void core_write(void* c, uint32_t v, uint32_t r) { fdw_write((fdw*) c, v, r); }

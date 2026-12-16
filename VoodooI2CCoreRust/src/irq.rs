@@ -1,6 +1,6 @@
-//! VoodooI2CIrqPolicy.c in Rust: which interrupt a VoodooI2C device nub uses (the APIC line, a GPIO pin through
+//! Which interrupt a VoodooI2C device nub uses (the APIC line, a GPIO pin through
 //! VoodooGPIO, or polling), as pure functions of what the ACPI tables declare, the boot arguments and whether
-//! VoodooGPIO can program the pad. Same names and C ABI as VoodooI2CIrqPolicy.h; the C file stays as the reference.
+//! VoodooGPIO can program the pad. Same names and C ABI as VoodooI2CIrqPolicy.h.
 
 use core::ffi::c_char;
 use core::mem::{offset_of, size_of};

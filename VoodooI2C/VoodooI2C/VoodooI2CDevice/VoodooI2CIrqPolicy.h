@@ -5,11 +5,8 @@
 //  Which interrupt a VoodooI2C device nub uses: the APIC line, a GPIO pin through VoodooGPIO, or polling.
 //  The decisions that used to be spread over VoodooI2CDeviceNub::getDeviceResources(), validateAPICInterrupt()
 //  and attach(), as pure functions of what the ACPI tables declare, the boot arguments and (for one case)
-//  whether VoodooGPIO can program the pad. Plain C with no IOKit; Tests/IrqPolicyTests.cpp checks the whole
-//  truth table against the original code.
-//
-//  The kext links the Rust port of VoodooI2CIrqPolicy.c (VoodooI2CCoreRust/), which exports these same functions;
-//  the C file is the reference and is what `make -C Tests test` builds.
+//  whether VoodooGPIO can program the pad. No IOKit; the implementation is
+//  VoodooI2CCoreRust/src/irq.rs, and Tests/IrqPolicyTests.cpp checks the whole truth table against the original code.
 //
 
 #ifndef VoodooI2CIrqPolicy_h

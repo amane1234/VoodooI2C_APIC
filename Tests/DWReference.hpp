@@ -1,6 +1,6 @@
 // The transfer engine of VoodooI2CControllerDriver.cpp as it was before it moved to DWI2CCore.c (commit
 // bcba6cb), copied verbatim and only wrapped in a class with a fake IOKit environment around it. The
-// differential tests run it and the C core on identical simulated controllers and require the same register
+// differential tests run it and the Rust core on identical simulated controllers and require the same register
 // access sequence, the same results and the same data.
 //
 // The method bodies are the old source line for line; only the class around them and the fake IOKit calls

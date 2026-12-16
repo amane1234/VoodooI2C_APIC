@@ -156,14 +156,12 @@
 		AC0955731F4ED4C50052E343 /* helpers.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = helpers.cpp; path = ../../Dependencies/helpers.cpp; sourceTree = "<group>"; };
 		AC0955741F4ED4C50052E343 /* helpers.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = helpers.hpp; path = ../../Dependencies/helpers.hpp; sourceTree = "<group>"; };
 		AC0955771F4ED4F60052E343 /* linuxirq.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = linuxirq.hpp; path = ../../Dependencies/VoodooI2CACPIResourcesParser/linuxirq.hpp; sourceTree = "<group>"; };
-		AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = VoodooI2CACPIResourcesParser.c; path = ../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.c; sourceTree = "<group>"; };
 		AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = VoodooI2CACPIResourcesParser.h; path = ../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.h; sourceTree = "<group>"; };
 		AC09558A1F4EE10C0052E343 /* VoodooGPIO.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VoodooGPIO.xcodeproj; path = ../../Dependencies/VoodooGPIO/VoodooGPIO.xcodeproj; sourceTree = "<group>"; };
 		AC0A265A1F35F7FB00122252 /* VoodooI2CControllerConstants.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CControllerConstants.hpp; path = VoodooI2CController/VoodooI2CControllerConstants.hpp; sourceTree = "<group>"; };
 		AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CDeviceNub.cpp; path = VoodooI2CDevice/VoodooI2CDeviceNub.cpp; sourceTree = "<group>"; };
 		AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CDeviceNub.hpp; path = VoodooI2CDevice/VoodooI2CDeviceNub.hpp; sourceTree = "<group>"; };
 		8AB6A8BDC1C2240798D312F1 /* VoodooI2CIrqPolicy.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = VoodooI2CIrqPolicy.h; path = VoodooI2CDevice/VoodooI2CIrqPolicy.h; sourceTree = "<group>"; };
-		0EDE84710F6EED18412962B7 /* VoodooI2CIrqPolicy.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = VoodooI2CIrqPolicy.c; path = VoodooI2CDevice/VoodooI2CIrqPolicy.c; sourceTree = "<group>"; };
 		AC0E75741F69997B002268D0 /* VoodooI2CDigitiserTransducer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CDigitiserTransducer.cpp; path = "../../Multitouch Support/VoodooI2CDigitiserTransducer.cpp"; sourceTree = "<group>"; };
 		AC0E75751F69997B002268D0 /* VoodooI2CDigitiserTransducer.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CDigitiserTransducer.hpp; path = "../../Multitouch Support/VoodooI2CDigitiserTransducer.hpp"; sourceTree = "<group>"; };
 		AC0E75781F69ACEE002268D0 /* VoodooI2CDigitiserStylus.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CDigitiserStylus.cpp; path = "../../Multitouch Support/VoodooI2CDigitiserStylus.cpp"; sourceTree = "<group>"; };
@@ -175,7 +173,6 @@
 		AC4954501F31E91D0040E11F /* VoodooI2CPCIController.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CPCIController.hpp; path = VoodooI2CController/VoodooI2CPCIController.hpp; sourceTree = "<group>"; };
 		AC6268921F2F6CF1000CBF2D /* VoodooI2CController.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CController.cpp; path = VoodooI2CController/VoodooI2CController.cpp; sourceTree = "<group>"; };
 		AC6268931F2F6CF1000CBF2D /* VoodooI2CController.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CController.hpp; path = VoodooI2CController/VoodooI2CController.hpp; sourceTree = "<group>"; };
-		AC7400B81F3B6F1000937DD5 /* Introduction.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; name = Introduction.md; path = ../../Documentation/Introduction.md; sourceTree = "<group>"; };
 		AC94C8382119E50400D26081 /* VoodooI2CSynaptics.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VoodooI2CSynaptics.xcodeproj; path = "../../VoodooI2C Satellites/VoodooI2CSynaptics/VoodooI2CSynaptics.xcodeproj"; sourceTree = "<group>"; };
 		ACA49FF521E2566A00A91B61 /* Satellites.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; name = Satellites.md; path = ../../Documentation/Satellites.md; sourceTree = "<group>"; };
 		ACA49FF621E2566A00A91B61 /* Installation.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; name = Installation.md; path = ../../Documentation/Installation.md; sourceTree = "<group>"; };
@@ -187,7 +184,6 @@
 		ACA49FFC21E2566B00A91B61 /* Common Errors.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; name = "Common Errors.md"; path = "../../Documentation/Common Errors.md"; sourceTree = "<group>"; };
 		ACA49FFD21E2566B00A91B61 /* GPIO Pinning.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; name = "GPIO Pinning.md"; path = "../../Documentation/GPIO Pinning.md"; sourceTree = "<group>"; };
 		ACA4A00721E259D600A91B61 /* VoodooI2CAtmelMXT.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VoodooI2CAtmelMXT.xcodeproj; path = "../../VoodooI2C Satellites/VoodooI2CAtmelMXT/VoodooI2CAtmelMXT.xcodeproj"; sourceTree = "<group>"; };
-		ACA4A01021E2606400A91B61 /* Build Environment.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "Build Environment.md"; path = "../../Documentation/Build Environment.md"; sourceTree = "<group>"; };
 		ACB62EF621717B3A00DF6D8B /* VoodooI2CSynaptics.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VoodooI2CSynaptics.xcodeproj; path = "../../VoodooI2C Satellites/VoodooI2CSynaptics/VoodooI2CSynaptics.xcodeproj"; sourceTree = "<group>"; };
 		ACD09F011F756B7800E9829A /* VoodooI2CMultitouchInterface.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CMultitouchInterface.cpp; path = "../../Multitouch Support/VoodooI2CMultitouchInterface.cpp"; sourceTree = "<group>"; };
 		ACD09F021F756B7800E9829A /* VoodooI2CMultitouchInterface.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CMultitouchInterface.hpp; path = "../../Multitouch Support/VoodooI2CMultitouchInterface.hpp"; sourceTree = "<group>"; };
@@ -201,7 +197,6 @@
 		ACFCBA8E1F33644D00F9B59C /* VoodooI2CControllerDriver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = VoodooI2CControllerDriver.cpp; path = VoodooI2CController/VoodooI2CControllerDriver.cpp; sourceTree = "<group>"; };
 		ACFCBA8F1F33644D00F9B59C /* VoodooI2CControllerDriver.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = VoodooI2CControllerDriver.hpp; path = VoodooI2CController/VoodooI2CControllerDriver.hpp; sourceTree = "<group>"; };
 		8388743AED864247DAAF9CF2 /* DWI2CCore.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = DWI2CCore.h; path = VoodooI2CController/DWI2CCore.h; sourceTree = "<group>"; };
-		4B7E8B9C5D610267B1AA9009 /* DWI2CCore.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = DWI2CCore.c; path = VoodooI2CController/DWI2CCore.c; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -276,7 +271,6 @@
 			isa = PBXGroup;
 			children = (
 				AC0955771F4ED4F60052E343 /* linuxirq.hpp */,
-				AC0955781F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.c */,
 				AC0955791F4ED4F60052E343 /* VoodooI2CACPIResourcesParser.h */,
 			);
 			name = VoodooI2CACPIResourcesParser;
@@ -296,7 +290,6 @@
 				AC0AD4561F3842800070A642 /* VoodooI2CDeviceNub.cpp */,
 				AC0AD4571F3842800070A642 /* VoodooI2CDeviceNub.hpp */,
 				8AB6A8BDC1C2240798D312F1 /* VoodooI2CIrqPolicy.h */,
-				0EDE84710F6EED18412962B7 /* VoodooI2CIrqPolicy.c */,
 			);
 			name = "VoodooI2C Device";
 			sourceTree = "<group>";
@@ -380,7 +373,6 @@
 				ACFCBA8F1F33644D00F9B59C /* VoodooI2CControllerDriver.hpp */,
 				AC0A265A1F35F7FB00122252 /* VoodooI2CControllerConstants.hpp */,
 				8388743AED864247DAAF9CF2 /* DWI2CCore.h */,
-				4B7E8B9C5D610267B1AA9009 /* DWI2CCore.c */,
 			);
 			name = "VoodooI2C Controller";
 			sourceTree = "<group>";
@@ -397,8 +389,6 @@
 				ACA49FF721E2566B00A91B61 /* Supported Gestures.md */,
 				ACA49FF821E2566B00A91B61 /* Troubleshooting.md */,
 				ACA49FF921E2566B00A91B61 /* USB Support.md */,
-				AC7400B81F3B6F1000937DD5 /* Introduction.md */,
-				ACA4A01021E2606400A91B61 /* Build Environment.md */,
 			);
 			name = Documentation;
 			sourceTree = "<group>";
