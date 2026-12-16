@@ -64,6 +64,7 @@ typedef struct fdw {
     int cmd_n;
     uint64_t now;
     unsigned busy_left;
+    unsigned master_busy_left; /* STATUS reads after the transfer completed that report MASTER_ACTIVITY; 0xFFFFFFFF: forever */
     unsigned reads_done;
     bool in_isr;
 
@@ -209,6 +210,11 @@ static uint32_t fdw_read(fdw* f, uint32_t reg) {
                 v = DW_IC_STATUS_ACTIVITY;
                 if (f->busy_left != 0xFFFFFFFFu)
                     f->busy_left--;
+            }
+            if (f->master_busy_left > 0 && f->is_complete && f->is_complete(f->drv)) {
+                v |= DW_IC_STATUS_MASTER_ACTIVITY;
+                if (f->master_busy_left != 0xFFFFFFFFu)
+                    f->master_busy_left--;
             }
             break;
         case DW_IC_TXFLR: v = (uint32_t) f->tx_n; break;

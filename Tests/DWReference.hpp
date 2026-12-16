@@ -148,6 +148,7 @@ class RefDriver {
     IOReturn transferI2CGated(VoodooI2CControllerBusMessage* messages, int* number);
     void transferMessageToBus();
     IOReturn waitBusNotBusyI2C();
+    bool masterStillActive();
 };
 
 constexpr uint64_t KILO = 1000;
@@ -492,7 +493,13 @@ IOReturn RefDriver::prepareTransferI2C(VoodooI2CControllerBusMessage* messages, 
      * additional interrupts are a hardware bug or this driver doesn't
      * handle them correctly yet.
      */
-    toggleBusState(kVoodooI2CStateOff);
+    // DEVIATION from bcba6cb: Linux i2c_dw_is_controller_active() before the disable (see dwi2c_prepare_transfer)
+    if (masterStillActive()) {
+        IOLog("%s::%s Controller active after transfer, recovering\n", getName(), bus_device.name);
+        initialiseBus();
+    } else {
+        toggleBusState(kVoodooI2CStateOff);
+    }
     // DEVIATION from bcba6cb: forget the caller's message list (see dwi2c_forget_messages)
     bus_device.messages = nullptr; bus_device.message_number = 0; bus_device.message_write_index = 0; bus_device.message_read_index = 0;
     bus_device.transaction_buffer = nullptr; bus_device.transaction_buffer_length = 0; bus_device.receive_buffer = nullptr; bus_device.receive_buffer_length = 0;
@@ -782,6 +789,19 @@ void RefDriver::transferMessageToBus() {
     }
 
     writeRegister(interrupt_mask, DW_IC_INTR_MASK);
+}
+
+// DEVIATION from bcba6cb: Linux i2c_dw_is_controller_active() (see dwi2c_master_still_active)
+bool RefDriver::masterStillActive() {
+    int polls = 18;
+    if (!(readRegister(DW_IC_STATUS) & DW_IC_STATUS_MASTER_ACTIVITY))
+        return false;
+    while (polls-- > 0) {
+        IOSleep(1);
+        if (!(readRegister(DW_IC_STATUS) & DW_IC_STATUS_MASTER_ACTIVITY))
+            return false;
+    }
+    return true;
 }
 
 IOReturn RefDriver::waitBusNotBusyI2C() {

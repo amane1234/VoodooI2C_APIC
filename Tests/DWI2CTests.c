@@ -359,6 +359,27 @@ static void test_errors(void) {
     CHECK(xfer(&r, &m, 1) == DWI2C_SUCCESS);
     rig_free(&r);
 
+    /* STOP_DET while the master is still ACTIVE: a short activity is waited out, no recovery */
+    rig_init(&r, 16, 16);
+    rig_bringup(&r);
+    r.hw.master_busy_left = 5;
+    CHECK(xfer(&r, &m, 1) == DWI2C_SUCCESS);
+    CHECK(!fdw_logged(&r.hw, "active after transfer"));
+    CHECK(r.hw.en_status == 0);
+    rig_free(&r);
+
+    /* ... a master that stays active for 20 ms is recovered: logged, controller re-initialised and disabled */
+    rig_init(&r, 16, 16);
+    rig_bringup(&r);
+    r.hw.master_busy_left = 0xFFFFFFFFu;
+    t0 = r.hw.now;
+    CHECK(xfer(&r, &m, 1) == DWI2C_SUCCESS);
+    CHECK(fdw_logged(&r.hw, "active after transfer, recovering"));
+    CHECK(r.hw.now - t0 >= 18000000ull);
+    CHECK(r.hw.en_status == 0);
+    CHECK(r.hw.con == r.bus.bus_config);   /* dwi2c_init_bus() wrote the configuration again */
+    rig_free(&r);
+
     /* asleep: refused without touching the controller */
     rig_init(&r, 16, 16);
     rig_bringup(&r);

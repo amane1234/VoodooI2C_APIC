@@ -44,6 +44,7 @@ struct Scenario {
     unsigned enable_lag;
     bool enable_stuck;
     unsigned busy_polls;
+    unsigned master_busy;
     int nack_at, early_stop_at;
     bool rxflr_lie;
     unsigned gone_after;
@@ -68,6 +69,7 @@ Scenario generate(Rng& rng) {
     s.enable_lag = rng.below(4);
     s.enable_stuck = rng.chance(2);
     s.busy_polls = rng.chance(8) ? 1 + rng.below(12) : (rng.chance(2) ? 0xFFFFFFFFu : 0);
+    s.master_busy = rng.chance(6) ? (rng.chance(50) ? 0xFFFFFFFFu : 1 + rng.below(30)) : 0;
     s.nack_at = rng.chance(12) ? static_cast<int>(rng.below(24)) : -1;
     s.early_stop_at = rng.chance(5) ? static_cast<int>(1 + rng.below(12)) : -1;
     s.rxflr_lie = rng.chance(4);
@@ -198,6 +200,7 @@ Outcome run_core(fdw& f, const Scenario& s) {
     if (s.bringup)
         fdw_core_bringup(&f, &bus, &cr, &ir);
     f.busy_left = s.busy_polls;
+    f.master_busy_left = s.master_busy;
     bus.awake = s.awake;
     Run run(s);
     o.config_result = cr;
@@ -224,6 +227,7 @@ Outcome run_ref(fdw& f, const Scenario& s) {
         ir = ref.initialiseBus();
     }
     f.busy_left = s.busy_polls;
+    f.master_busy_left = s.master_busy;
     ref.bus_device.awake = s.awake;
     Run run(s);
     o.config_result = cr;

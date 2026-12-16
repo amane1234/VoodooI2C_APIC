@@ -92,6 +92,7 @@ const DW_IC_TX_ARB_LOST: u32 = 1 << 12;
 
 const TIMEOUT: c_int = 20;
 const DW_IC_STATUS_ACTIVITY: u32 = 0x1;
+const DW_IC_STATUS_MASTER_ACTIVITY: u32 = 0x20;
 
 const DW_IC_SDA_HOLD_RX_SHIFT: u32 = 16;
 const DW_IC_SDA_HOLD_RX_MASK: u32 = 0x00FF_0000; // GENMASK(23, 16)
@@ -763,6 +764,22 @@ unsafe fn forget_messages(bus: Bus) {
     }
 }
 
+/// True if the master is still ACTIVE about 20 ms after the transfer ended (Linux i2c_dw_is_controller_active)
+unsafe fn master_still_active(bus: Bus) -> bool {
+    unsafe {
+        if rd(bus, DW_IC_STATUS) & DW_IC_STATUS_MASTER_ACTIVITY == 0 {
+            return false;
+        }
+        for _ in 0..18 {
+            ((*(*bus).ops).msleep)((*bus).ctx, 1);
+            if rd(bus, DW_IC_STATUS) & DW_IC_STATUS_MASTER_ACTIVITY == 0 {
+                return false;
+            }
+        }
+        true
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn dwi2c_prepare_transfer(bus: Bus, messages: *mut dwi2c_message, number: *mut c_int) -> u32 {
     unsafe {
@@ -815,10 +832,16 @@ pub unsafe extern "C" fn dwi2c_prepare_transfer(bus: Bus, messages: *mut dwi2c_m
             return DWI2C_TIMEOUT;
         }
 
-        // We must disable the adapter before returning and signalling the end of the current transfer. Otherwise
-        // the hardware might continue generating interrupts which in turn causes a race condition with the
-        // following transfer.
-        let _ = dwi2c_toggle_bus_state(bus, false);
+        // Linux i2c-designware: STOP_DET can arrive while the master is still ACTIVE (about 1 in 500 transfers).
+        // Disabling the controller then can leave MASTER_ON_HOLD holding SCL low, so re-initialise it instead.
+        // Otherwise we must disable the adapter before returning and signalling the end of the current transfer,
+        // or the hardware might keep generating interrupts and race with the following transfer.
+        if master_still_active(bus) {
+            log(bus, c"Controller active after transfer, recovering", 0);
+            let _ = dwi2c_init_bus(bus);
+        } else {
+            let _ = dwi2c_toggle_bus_state(bus, false);
+        }
         forget_messages(bus);
 
         if (*bus).message_error != 0 {

@@ -484,6 +484,19 @@ static void dwi2c_forget_messages(dwi2c_bus* bus) {
     bus->receive_buffer_length = 0;
 }
 
+/* True if the master is still ACTIVE 20 ms after the transfer ended (Linux i2c_dw_is_controller_active) */
+static bool dwi2c_master_still_active(dwi2c_bus* bus) {
+    int polls = 18; /* 1 ms apart, about 20 ms */
+    if (!(RD(DW_IC_STATUS) & DW_IC_STATUS_MASTER_ACTIVITY))
+        return false;
+    while (polls-- > 0) {
+        bus->ops->msleep(bus->ctx, 1);
+        if (!(RD(DW_IC_STATUS) & DW_IC_STATUS_MASTER_ACTIVITY))
+            return false;
+    }
+    return true;
+}
+
 dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int* number) {
     bool timed_out = false;
 
@@ -539,14 +552,16 @@ dwi2c_result dwi2c_prepare_transfer(dwi2c_bus* bus, dwi2c_message* messages, int
     }
 
     /*
-     * We must disable the adapter before returning and signalling the end
-     * of the current transfer. Otherwise the hardware might continue
-     * generating interrupts which in turn causes a race condition with
-     * the following transfer.  Needs some more investigation if the
-     * additional interrupts are a hardware bug or this driver doesn't
-     * handle them correctly yet.
+     * Linux i2c-designware: STOP_DET can arrive while the master is still ACTIVE (seen about once in 500
+     * transfers; IC_STATUS 0x23). Disabling the controller then can leave MASTER_ON_HOLD holding SCL low.
+     * If the master stays active for 20 ms, re-initialise the controller (which disables it) instead.
      */
-    (void) dwi2c_toggle_bus_state(bus, false);
+    if (dwi2c_master_still_active(bus)) {
+        LOG("Controller active after transfer, recovering", 0);
+        (void) dwi2c_init_bus(bus);
+    } else {
+        (void) dwi2c_toggle_bus_state(bus, false);
+    }
     dwi2c_forget_messages(bus);
 
     if (bus->message_error)
