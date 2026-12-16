@@ -14,6 +14,8 @@
 
 #include "VoodooI2CControllerDriver.hpp"
 #include "VoodooI2CController.hpp"
+#include "VoodooI2CBusSpeed.h"
+#include "../../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.h"
 
 #define super IOService
 OSDefineMetaClassAndStructors(VoodooI2CControllerDriver, IOService);
@@ -201,6 +203,37 @@ VoodooI2CControllerDriver* VoodooI2CControllerDriver::probe(IOService* provider,
     return this;
 }
 
+uint32_t VoodooI2CControllerDriver::findBusSpeed() {
+    OSIterator* children = nub->controller->physical_device.acpi_device->getChildIterator(gIOACPIPlane);
+    if (!children)
+        return 0;
+
+    vi2c_bus_speed_lookup lookup;
+    vi2c_bus_speed_init(&lookup);
+
+    IOService* child;
+    while ((child = OSDynamicCast(IOService, children->getNextObject()))) {
+        IOACPIPlatformDevice* device = OSDynamicCast(IOACPIPlatformDevice, child);
+        OSObject* result = nullptr;
+        OSData* data = nullptr;
+        if (!device || device->evaluateObject("_CRS", &result) != kIOReturnSuccess || !(data = OSDynamicCast(OSData, result))) {
+            OSSafeReleaseNULL(result);
+            continue;
+        }
+
+        VoodooI2CACPIResourcesParser parser;
+        vi2c_acpi_init(&parser);
+        vi2c_acpi_parse(&parser, reinterpret_cast<uint8_t const*>(data->getBytesNoCopy()), data->getLength());
+        if (parser.found_i2c)
+            vi2c_bus_speed_add(&lookup, parser.i2c_info.bus_speed, getMatchedName(child));
+
+        OSSafeReleaseNULL(result);
+    }
+    children->release();
+
+    return vi2c_bus_speed_result(&lookup);
+}
+
 IOReturn VoodooI2CControllerDriver::publishNubs() {
     IOLog("%s::%s Publishing device nubs\n", getName(), bus_device.name);
 
@@ -344,6 +377,25 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
     if (nub->readRegister(DW_IC_CON) & DW_IC_CON_BUS_CLEAR_CTRL) {
         IOLog("%s::%s Bus clear is enabled", getName(), bus_device.name);
         bus_device.bus_config |= DW_IC_CON_BUS_CLEAR_CTRL;
+    }
+
+    /*
+     * Linux runs the bus at the speed its slowest device asks for (100 kHz, 400 kHz, ...). Opt in with
+     * -vi2c-acpi-speed: without it the bus always runs in fast mode (400 kHz). 1 MHz and above stay at
+     * 400 kHz: only the standard mode of the controller is selected here.
+     */
+    {
+        int arg[16];
+        if (PE_parse_boot_argn("-vi2c-acpi-speed", &arg, sizeof(arg))) {
+            uint32_t hz = findBusSpeed();
+            setProperty("AcpiBusSpeedHz", hz, 32);
+            if (hz == VI2C_SPEED_STANDARD) {
+                bus_device.bus_config = (bus_device.bus_config & ~DW_IC_CON_SPEED_MASK) | DW_IC_CON_SPEED_STD;
+                IOLog("%s::%s The devices on this bus ask for 100 kHz, using standard mode\n", getName(), bus_device.name);
+            } else {
+                IOLog("%s::%s The devices on this bus ask for %u Hz, using fast mode\n", getName(), bus_device.name, hz);
+            }
+        }
     }
 
     if (initialiseBus() != kIOReturnSuccess) {

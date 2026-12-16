@@ -9,6 +9,7 @@
 #include "../VoodooI2CController/VoodooI2CControllerDriver.hpp"
 #include "VoodooI2CDeviceNub.hpp"
 #include "VoodooI2CIrqPolicy.h"
+#include "VoodooI2CPinList.h"
 
 #include <Availability.h>
 
@@ -271,6 +272,28 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
     setProperty("i2cAddress", i2c_address, 16);
 
     setProperty("sclHz", resource_parser.i2c_info.bus_speed, 32);
+
+    // Linux gpiolib_acpi.ignore_interrupt: the interrupt pins in the boot argument vi2c-ignore-interrupt (for
+    // example vi2c-ignore-interrupt=0x33,0x5f) are not used, GPIO pin and APIC pin alike: the satellite polls
+    {
+        char ignore_list[64];
+        if (PE_parse_boot_argn("vi2c-ignore-interrupt", ignore_list, sizeof(ignore_list))) {
+            ignore_list[sizeof(ignore_list) - 1] = '\0';
+
+            bool ignored = resource_parser.found_gpio_interrupts && vi2c_pin_in_list(ignore_list, resource_parser.gpio_interrupts.pin_number);
+
+            OSArray* specifiers = OSDynamicCast(OSArray, acpi_device->getProperty(gIOInterruptSpecifiersKey));
+            OSData* specifier = specifiers ? OSDynamicCast(OSData, specifiers->getObject(0)) : nullptr;
+            const UInt16* apic_pin = specifier ? reinterpret_cast<const UInt16*>(specifier->getBytesNoCopy(0, sizeof(UInt16))) : nullptr;
+            if (apic_pin && vi2c_pin_in_list(ignore_list, *apic_pin))
+                ignored = true;
+
+            if (ignored) {
+                IOLog("%s::%s The interrupt pin is in vi2c-ignore-interrupt, not using APIC nor GPIO interrupts\n", getName(), acpi_device->getName());
+                return kIOReturnSuccess;
+            }
+        }
+    }
 
     // There is actually no way to avoid APIC interrupt if it is valid
     if (validateAPICInterrupt(resource_parser.found_gpio_interrupts) == kIOReturnSuccess)

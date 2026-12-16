@@ -152,6 +152,11 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
 
     IOReturn setBusConfigProperties();
 
+    /* The bus speed the I2C slaves of this controller ask for, in Hz (Linux i2c_acpi_find_bus_speed(): the
+     * slowest device, rounded down to a standard speed); 0 if none of them says
+     */
+    uint32_t findBusSpeed();
+
     /* Initialises the bus by writing in configuration values
      *
      * @return *kIOReturnSuccess* on successful initialisation, *kIOReturnError* otherwise

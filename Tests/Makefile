@@ -37,7 +37,7 @@ RUST_DIR := ../VoodooI2CCoreRust
 RUST_OBJ := $(RUST_DIR)/target/obj/voodoo_i2c_core.o
 RBUILD := build-rust
 
-TESTS := dw_unit dw_diff parser_diff irq_policy
+TESTS := dw_unit dw_diff parser_diff irq_policy bus_speed pin_list
 FUZZERS := fuzz_dw fuzz_acpi
 DIFF_CASES ?= 30000
 PARSER_CASES ?= 10000
@@ -50,6 +50,14 @@ test: $(addprefix $(BUILD)/,$(TESTS))
 	./$(BUILD)/dw_diff $(DIFF_CASES)
 	./$(BUILD)/parser_diff $(PARSER_CASES)
 	./$(BUILD)/irq_policy
+	./$(BUILD)/bus_speed
+	./$(BUILD)/pin_list
+
+$(BUILD)/bus_speed: BusSpeedTests.c $(CTL)/VoodooI2CBusSpeed.h | $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) BusSpeedTests.c -o $@
+
+$(BUILD)/pin_list: PinListTests.c $(DEV)/VoodooI2CPinList.h | $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) PinListTests.c -o $@
 
 $(BUILD)/dw_unit: DWI2CTests.c $(DW_SRC) $(DW_HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) -x c $(SANITIZE) DWI2CTests.c $(DW_SRC) -o $@
@@ -69,7 +77,7 @@ $(BUILD)/irq_policy: IrqPolicyTests.cpp $(IRQ_SRC) $(IRQ_HEADERS) | $(BUILD)
 # The same tests against the Rust ports (VoodooI2CCoreRust) instead of the C files: the DesignWare engine (unit,
 # differential against the original C++ implementation, fuzz replay), the ACPI parser (differential, fuzz replay) and
 # the interrupt policy (truth table). The Rust object contains all three.
-RUST_TESTS := dw_unit dw_diff parser_diff irq_policy ne_diff fuzz_dw_replay fuzz_acpi_replay
+RUST_TESTS := dw_unit dw_diff parser_diff irq_policy ne_diff fuzz_dw_replay fuzz_acpi_replay bus_speed pin_list
 
 test-rust: $(addprefix $(RBUILD)/,$(RUST_TESTS))
 	./$(RBUILD)/dw_unit
@@ -79,9 +87,17 @@ test-rust: $(addprefix $(RBUILD)/,$(RUST_TESTS))
 	./$(RBUILD)/ne_diff $(NE_CASES)
 	./$(RBUILD)/fuzz_dw_replay
 	./$(RBUILD)/fuzz_acpi_replay
+	./$(RBUILD)/bus_speed
+	./$(RBUILD)/pin_list
 
 rust-object:
 	$(RUST_DIR)/build-object.sh
+
+$(RBUILD)/bus_speed: BusSpeedTests.c $(CTL)/VoodooI2CBusSpeed.h | $(RBUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) BusSpeedTests.c -o $@
+
+$(RBUILD)/pin_list: PinListTests.c $(DEV)/VoodooI2CPinList.h | $(RBUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) PinListTests.c -o $@
 
 $(RBUILD)/dw_unit: DWI2CTests.c rust-object $(DW_HEADERS) | $(RBUILD)
 	$(CC) $(CFLAGS) -x c $(SANITIZE) DWI2CTests.c -x none $(RUST_OBJ) -o $@
