@@ -6,7 +6,7 @@
 //  i2c_dw_acpi_round_bus_speed(), i2c_dw_adjust_bus_speed()): the slowest device wins, rounded down to a
 //  standard speed, two lists of devices override it. Plain C with no IOKit.
 //
-//  Used only with the boot argument -vi2c-acpi-speed. Without it the bus runs in fast mode (400 kHz) as before.
+//  On by default, as in Linux. The boot argument -vi2c-no-acpi-speed keeps the bus in fast mode (400 kHz).
 //
 
 #ifndef VoodooI2CBusSpeed_h

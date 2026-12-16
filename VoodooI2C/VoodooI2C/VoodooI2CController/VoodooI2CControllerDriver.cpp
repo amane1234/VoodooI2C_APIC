@@ -380,13 +380,13 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
     }
 
     /*
-     * Linux runs the bus at the speed its slowest device asks for (100 kHz, 400 kHz, ...). Opt in with
-     * -vi2c-acpi-speed: without it the bus always runs in fast mode (400 kHz). 1 MHz and above stay at
+     * Linux runs the bus at the speed its slowest device asks for (100 kHz, 400 kHz, ...). Opt out with
+     * -vi2c-no-acpi-speed: with it the bus always runs in fast mode (400 kHz). 1 MHz and above stay at
      * 400 kHz: only the standard mode of the controller is selected here.
      */
     {
         int arg[16];
-        if (PE_parse_boot_argn("-vi2c-acpi-speed", &arg, sizeof(arg))) {
+        if (!PE_parse_boot_argn("-vi2c-no-acpi-speed", &arg, sizeof(arg))) {
             uint32_t hz = findBusSpeed();
             setProperty("AcpiBusSpeedHz", hz, 32);
             if (hz == VI2C_SPEED_STANDARD) {
