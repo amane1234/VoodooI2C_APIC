@@ -54,9 +54,6 @@ jobs:
       run: |
         bash ./scripts/bootstrap_voodooinput.sh
 
-    - name: Apply VoodooGPIO patches
-      run: bash ./scripts/apply_patches.sh
-
     - name: Fetch tags
       run: git fetch --tags --recurse-submodules=no
 

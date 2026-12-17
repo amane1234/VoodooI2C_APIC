@@ -122,7 +122,7 @@ Each device should report `"APIC"`. The APIC pin is the first byte of the device
 Notes:
 
 - If the BIOS did not route a pad to the IOxAPIC, APIC registration can still succeed but no interrupts arrive, and the device does not respond. There is no automatic fallback to polling in that case.
-- If the device's resources also declare a GPIO interrupt (`SBFG`, from `_CRS` or `_DSM`), GPIO is tried first, as in upstream. When VoodooGPIO reports that the pad cannot be set up for the interrupt type (locked by the BIOS or not owned by the host), the driver switches to the APIC pin by itself. This needs `Patches/VoodooGPIO-2-pad-lock-query.patch`. Add the boot argument `-vi2c-force-apic` to always use the APIC pin.
+- If the device's resources also declare a GPIO interrupt (`SBFG`, from `_CRS` or `_DSM`), GPIO is tried first, as in upstream. When VoodooGPIO reports that the pad cannot be set up for the interrupt type (locked by the BIOS or not owned by the host), the driver switches to the APIC pin by itself. This needs the pad-lock query of [amane1234/VoodooGPIO](https://github.com/amane1234/VoodooGPIO), the submodule this branch uses. Add the boot argument `-vi2c-force-apic` to always use the APIC pin.
 - Upstream VoodooI2C releases do not contain the APIC change. Replacing these kexts with upstream ones brings back the `0x2f` limit and polling.
 
 ### Building
@@ -146,12 +146,6 @@ bash ./scripts/bootstrap_voodooinput.sh
 ```
 
 The script builds the amane1234 fork of VoodooInput at a pinned commit (Debug and Release) into `Dependencies/VoodooInput`; acidanthera's bootstrap would fetch their VoodooInput, without the fixes this branch is tested against. The pinned commit is on the fork's `rust-core` branch, whose multitouch core is a Rust crate, so building needs a Rust toolchain with the `x86_64-apple-darwin` target (`rustup target add x86_64-apple-darwin`).
-
-Apply the VoodooGPIO patches from `Patches/` (wake re-programming and the pad-lock query). Without the second one the automatic switch to APIC for a locked GPIO pad cannot ask VoodooGPIO and keeps GPIO mode:
-
-```bash
-bash ./scripts/apply_patches.sh
-```
 
 ```bash
 xcodebuild -workspace VoodooI2C.xcworkspace -scheme VoodooI2C -configuration Release -sdk macosx CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build/Release" build

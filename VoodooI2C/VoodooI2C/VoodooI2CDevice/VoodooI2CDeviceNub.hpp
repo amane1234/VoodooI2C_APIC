@@ -15,7 +15,7 @@
 #include <IOKit/acpi/IOACPIPlatformDevice.h>
 #include "../../../Dependencies/VoodooGPIO/VoodooGPIO/VoodooGPIO.hpp"
 
-// Defined by Patches/VoodooGPIO-2-pad-lock-query.patch; kept here so an unpatched VoodooGPIO still
+// Defined by amane1234/VoodooGPIO (VoodooGPIO.hpp); repeated here so that another VoodooGPIO still
 // builds (the query then fails and GPIO mode is kept).
 #ifndef kVoodooGPIOQueryPinIRQType
 #define kVoodooGPIOQueryPinIRQType "VoodooGPIOQueryPinIRQType"
