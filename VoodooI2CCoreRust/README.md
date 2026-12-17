@@ -11,7 +11,9 @@ The parts of VoodooI2C that decide things or parse untrusted bytes, in Rust, wit
 
 `no_std`, no allocation, no globals; the object has no undefined symbols (not even memset), and `build-object.sh` fails if one appears. `panic=abort` with a trapping panic handler. The C structs are mirrored with `#[repr(C)]` and their size and offsets are checked at compile time against the C layout. C `bool` fields are read as bytes.
 
-**Interrupt context.** `dwi2c_handle_interrupt()` runs in direct interrupt context while a transfer waits on another thread, so no Rust reference to the bus is ever created: all access goes through the raw pointer, as in C, and `command_complete` is an atomic with the C orderings (release on store, acquire on load). Arithmetic that wraps in C wraps here (`wrapping_*`); the integer `int` fields stay `i32`.
+**Interrupt context.** `dwi2c_handle_interrupt()` runs in direct interrupt context while a transfer waits on another thread, so no Rust reference to the bus is ever created: every field is read or written on its own through the raw pointer, as in C, and `command_complete` is an atomic with the C orderings (release on store, acquire on load). Arithmetic that wraps in C wraps here (`wrapping_*`); the integer `int` fields stay `i32`.
+
+**Where the unsafe code is.** The crate denies `unsafe_op_in_unsafe_fn`. In `dw.rs` all raw pointer access is in the private `access` module: `BusRef` (the bus and its ops), `MessageList`, `Message` and `Cursor` (a position in a message buffer) can only be made from pointers that C passed in, and their methods are safe. The `dwi2c_*` entry points turn their arguments into these handles and call the engine, which is safe code. `ne.rs` and `acpi.rs` turn their pointers into a slice and a reference at the entry point and do the rest in safe code.
 
 ## Build
 

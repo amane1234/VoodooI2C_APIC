@@ -10,6 +10,7 @@
 //! memset/memcpy, `panic=abort` with a trapping panic handler.
 #![cfg_attr(not(test), no_std)]
 #![allow(non_camel_case_types, clippy::missing_safety_doc)]
+#![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod acpi;
 pub mod dw;

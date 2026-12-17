@@ -80,6 +80,7 @@ fn rd32(p: &[u8]) -> u32 {
 /// Clears everything: nothing found
 #[no_mangle]
 pub unsafe extern "C" fn vi2c_acpi_init(parser: *mut VoodooI2CACPIResourcesParser) {
+    // SAFETY: the caller passes a writable parser; cleared byte for byte, padding included, like the C memset
     unsafe { ptr::write_bytes(parser as *mut u8, 0, size_of::<VoodooI2CACPIResourcesParser>()) }
 }
 
@@ -218,6 +219,7 @@ pub unsafe extern "C" fn vi2c_acpi_parse(parser: *mut VoodooI2CACPIResourcesPars
     if parser.is_null() || res.is_null() || size == 0 {
         return;
     }
+    // SAFETY: checked for null above; the caller passes a writable parser and `size` readable bytes at `res`
     unsafe { parse(&mut *parser, slice::from_raw_parts(res, size as usize)) }
 }
 
