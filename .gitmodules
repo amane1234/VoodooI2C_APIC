@@ -1,6 +1,6 @@
 [submodule "Dependencies/VoodooGPIO"]
 	path = Dependencies/VoodooGPIO
-	url = https://github.com/VoodooI2C/VoodooGPIO.git
+	url = https://github.com/amane1234/VoodooGPIO.git
 [submodule "VoodooI2C Satellites/VoodooI2CHID"]
 	path = VoodooI2C Satellites/VoodooI2CHID
 	url = https://github.com/amane1234/VoodooI2CHID.git
