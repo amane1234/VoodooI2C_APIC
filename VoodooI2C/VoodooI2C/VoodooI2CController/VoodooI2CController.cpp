@@ -105,6 +105,10 @@ void VoodooI2CController::releaseResources() {
         OSSafeReleaseNULL(nub);
     }
 
+    // Before the mapping and the provider go away: setPowerState() uses both, and PMstop() waits for a call that is
+    // still running and prevents later ones
+    PMstop();
+
     physical_device.mmio = nullptr;
     OSSafeReleaseNULL(physical_device.mmap);
 
@@ -112,8 +116,6 @@ void VoodooI2CController::releaseResources() {
         physical_device.provider->close(this);
         OSSafeReleaseNULL(physical_device.provider);
     }
-
-    PMstop();
 }
 
 IOReturn VoodooI2CController::setPowerState(unsigned long whichState, IOService* whatDevice) {

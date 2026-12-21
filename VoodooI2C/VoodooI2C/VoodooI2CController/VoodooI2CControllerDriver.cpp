@@ -17,6 +17,9 @@
 #include "VoodooI2CBusSpeed.h"
 #include "../../../Dependencies/VoodooI2CACPIResourcesParser/VoodooI2CACPIResourcesParser.h"
 
+// _STA bit 0: the device is present
+#define kACPIStaPresent 0x1
+
 #define super IOService
 OSDefineMetaClassAndStructors(VoodooI2CControllerDriver, IOService);
 
@@ -72,6 +75,7 @@ IOReturn VoodooI2CControllerDriver::getBusConfig() {
     // The clock rate decides whether the configuration is possible at all; read it first
     props.clk_rate_hz = getNumProperty(kI2CPropClkKey);
     if (props.clk_rate_hz / 1000) {
+        props.standard_mode = (bus_device.bus_config & DW_IC_CON_SPEED_MASK) == DW_IC_CON_SPEED_STD;
         props.sda_hold = getNumProperty(kI2CPropSdaHoldKey);
         props.ss_hcnt = getNumProperty(kI2CPropSsHCntKey);
         props.ss_lcnt = getNumProperty(kI2CPropSsLCntKey);
@@ -159,7 +163,7 @@ bool VoodooI2CControllerDriver::init(OSDictionary* properties) {
 
     device_nubs = OSArray::withCapacity(1);
 
-    return true;
+    return device_nubs != nullptr;
 }
 
 void VoodooI2CControllerDriver::handleInterrupt(OSObject* target, void* refCon, IOService* nubDevice, int source) {
@@ -214,6 +218,13 @@ uint32_t VoodooI2CControllerDriver::findBusSpeed() {
     IOService* child;
     while ((child = OSDynamicCast(IOService, children->getNextObject()))) {
         IOACPIPlatformDevice* device = OSDynamicCast(IOACPIPlatformDevice, child);
+
+        // Linux only looks at devices that are present: firmware often declares several touchpads and enables one,
+        // and an absent 100 kHz one must not slow the bus down. Without _STA a device is present.
+        UInt32 sta = 0;
+        if (device && device->evaluateInteger("_STA", &sta) == kIOReturnSuccess && !(sta & kACPIStaPresent))
+            continue;
+
         OSObject* result = nullptr;
         OSData* data = nullptr;
         if (!device || device->evaluateObject("_CRS", &result) != kIOReturnSuccess || !(data = OSDynamicCast(OSData, result))) {
@@ -358,13 +369,6 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
     nub->joinPMtree(this);
     registerPowerDriver(this, VoodooI2CIOPMPowerStates, kVoodooI2CIOPMNumberPowerStates);
 
-    if (getBusConfig() != kIOReturnSuccess)
-        goto exit;
-
-    IOLog("%s::%s Got bus configuration values\n", getName(), bus_device.name);
-
-    setBusConfigProperties();
-
     bus_device.functionality = I2C_FUNC_I2C | I2C_FUNC_10BIT_ADDR | I2C_FUNC_SMBUS_BYTE | I2C_FUNC_SMBUS_BYTE_DATA | I2C_FUNC_SMBUS_WORD_DATA | I2C_FUNC_SMBUS_I2C_BLOCK;
     bus_device.bus_config = DW_IC_CON_MASTER | DW_IC_CON_SLAVE_DISABLE | DW_IC_CON_RESTART_EN | DW_IC_CON_SPEED_FAST;
 
@@ -397,6 +401,14 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
             }
         }
     }
+
+    // After the speed was chosen: the SDA hold time from the ACPI tables depends on it
+    if (getBusConfig() != kIOReturnSuccess)
+        goto exit;
+
+    IOLog("%s::%s Got bus configuration values\n", getName(), bus_device.name);
+
+    setBusConfigProperties();
 
     if (initialiseBus() != kIOReturnSuccess) {
         IOLog("%s::%s Could not initialise bus\n", getName(), bus_device.name);
@@ -436,12 +448,19 @@ void VoodooI2CControllerDriver::stop(IOService* provider) {
 
     OSSafeReleaseNULL(device_nubs);
 
+    // PMstop() first: it waits for a setPowerState() call still in flight, and no later one can wake the controller
+    PMstop();
+
+    // A satellite can still be in a transfer. Disabling the controller under it made the transfer time out, and a
+    // retry enabled the controller again: wait for it with the bus lock, and refuse later ones (awake is false).
+    if (i2c_bus_lock)
+        IOLockLock(i2c_bus_lock);
     if (bus_device.awake) {
+        bus_device.awake = false;
         toggleBusState(kVoodooI2CStateOff);
     }
-
-    // PMstop() first: a setPowerState() call still in flight takes the bus lock, which releaseResources() frees
-    PMstop();
+    if (i2c_bus_lock)
+        IOLockUnlock(i2c_bus_lock);
 
     releaseResources();
 

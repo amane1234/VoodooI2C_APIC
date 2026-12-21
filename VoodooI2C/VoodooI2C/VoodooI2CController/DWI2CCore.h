@@ -69,6 +69,7 @@ typedef struct {
     uint32_t fs_hcnt;
     uint32_t fs_lcnt;
     bool mask_quirk;
+    bool standard_mode; /* the bus runs at 100 kHz: the SDA hold time comes from SSCN instead of FMCN */
 } dwi2c_props;
 
 struct dwi2c_ops {

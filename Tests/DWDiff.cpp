@@ -85,6 +85,7 @@ Scenario generate(Rng& rng) {
     s.props.fs_hcnt = rng.chance(25) ? rng.below(1000) : 0;
     s.props.fs_lcnt = rng.chance(25) ? rng.below(1000) : 0;
     s.props.mask_quirk = rng.chance(20);
+    s.props.standard_mode = false;   // the original only knew fast mode; dw_unit covers standard mode
     s.acpi_sscn = rng.chance(30);
     s.acpi_fmcn = rng.chance(30);
     s.acpi_fmcn_sda = rng.chance(50);

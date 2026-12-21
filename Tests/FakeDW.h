@@ -43,7 +43,7 @@ typedef struct fdw {
     unsigned gone_after;     /* after this many register reads the controller answers 0xFFFFFFFF (powered off); 0: never */
     uint32_t abort_src_value;
     bool acpi_sscn, acpi_fmcn, acpi_fmcn_sda;
-    uint32_t sscn[2], fmcn[3];
+    uint32_t sscn[2], sscn_sda, fmcn[3];
     dwi2c_props props;
 
     /* state */
@@ -328,6 +328,8 @@ static bool fdw_acpi(fdw* f, const char* method, uint32_t* h, uint32_t* l, uint3
     if (!strcmp(method, "SSCN") && f->acpi_sscn) {
         *h = f->sscn[0];
         *l = f->sscn[1];
+        if (s)
+            *s = f->sscn_sda;
         return true;
     }
     if (!strcmp(method, "FMCN") && f->acpi_fmcn) {

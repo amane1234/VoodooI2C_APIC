@@ -142,6 +142,7 @@ pub struct dwi2c_props {
     pub fs_hcnt: u32,
     pub fs_lcnt: u32,
     pub mask_quirk: u8,
+    pub standard_mode: u8,
 }
 
 type Ctx = *mut core::ffi::c_void;
@@ -195,6 +196,7 @@ const _: () = {
     assert!(offset_of!(dwi2c_message, flags) == 16 && offset_of!(dwi2c_message, length) == 18);
     assert!(size_of::<dwi2c_bus_config>() == 20);
     assert!(size_of::<dwi2c_props>() == 40 && offset_of!(dwi2c_props, fs_lcnt) == 32 && offset_of!(dwi2c_props, mask_quirk) == 36);
+    assert!(offset_of!(dwi2c_props, standard_mode) == 37);
     assert!(size_of::<dwi2c_ops>() == 72 && offset_of!(dwi2c_ops, now_ns) == 32 && offset_of!(dwi2c_ops, log) == 64);
     assert!(size_of::<dwi2c_bus>() == 144);
     assert!(offset_of!(dwi2c_bus, ctx) == 8 && offset_of!(dwi2c_bus, abort_source) == 16);
@@ -596,9 +598,12 @@ fn get_bus_config(bus: BusRef, props: &dwi2c_props) -> u32 {
         cfg.sda_hold = div_round_closest_ull(clk_khz as u64 * props.sda_hold_ns as u64, MICRO_DIV) as u32;
     }
 
-    // Higher priority ACPI configuration
-    let _ = bus.acpi_params(c"SSCN", &mut cfg.ss_hcnt, &mut cfg.ss_lcnt, None);
-    let _ = bus.acpi_params(c"FMCN", &mut cfg.fs_hcnt, &mut cfg.fs_lcnt, Some(&mut cfg.sda_hold));
+    // Higher priority ACPI configuration. The SDA hold time is the one of the mode the bus runs in, as in Linux
+    // i2c_dw_acpi_configure().
+    let (ss_sda_hold, fs_sda_hold) =
+        if props.standard_mode != 0 { (Some(&mut cfg.sda_hold), None) } else { (None, Some(&mut cfg.sda_hold)) };
+    let _ = bus.acpi_params(c"SSCN", &mut cfg.ss_hcnt, &mut cfg.ss_lcnt, ss_sda_hold);
+    let _ = bus.acpi_params(c"FMCN", &mut cfg.fs_hcnt, &mut cfg.fs_lcnt, fs_sda_hold);
 
     // Derive any values not filled in by defaults/acpi
     if cfg.ss_hcnt == 0 || cfg.ss_lcnt == 0 {

@@ -25,8 +25,14 @@ void VoodooI2CPCIController::configurePCI() {
     if (pci_device->extendedFindPCICapability(kIOPCIPowerManagementCapability, &offset)) {
         IOLog("%s::%s Setting PCI Power state D0\n", getName(), physical_device.name);
         reg = pci_device->extendedConfigRead32(offset + 4);
+        const bool was_in_d0 = (reg & kPCIPMCSPowerStateMask) == kPCIPMCSPowerStateD0;
         reg = (reg & ~kPCIPMCSPowerStateMask) | kPCIPMCSPowerStateD0;
         pci_device->extendedConfigWrite32(offset + 4, reg);
+
+        // The PCI power management specification asks for 10 ms after D3hot before the function is accessed again
+        // (Linux: PCI_PM_D3HOT_WAIT). The LPSS reset and the DesignWare registers are written right after this.
+        if (!was_in_d0)
+            IOSleep(10);
     }
 
     pci_device->enablePCIPowerManagement(kPCIPMCSPowerStateD3);

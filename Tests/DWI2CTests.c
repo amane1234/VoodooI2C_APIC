@@ -85,6 +85,19 @@ static void test_timing(void) {
     CHECK(r.bus.acpi_config.sda_hold == 0x00200010);
     rig_free(&r);
 
+    /* in standard mode the SDA hold is the one of SSCN, not of FMCN; the counts still come from both */
+    for (int standard = 0; standard < 2; standard++) {
+        rig_init(&r, 8, 8);
+        r.hw.props.standard_mode = standard;
+        r.hw.acpi_sscn = true; r.hw.sscn[0] = 1000; r.hw.sscn[1] = 1100; r.hw.sscn_sda = 0x00300030;
+        r.hw.acpi_fmcn = true; r.hw.acpi_fmcn_sda = true; r.hw.fmcn[0] = 90; r.hw.fmcn[1] = 160; r.hw.fmcn[2] = 0x00200010;
+        rig_bringup(&r);
+        CHECK(r.bus.acpi_config.sda_hold == (standard ? 0x00300030u : 0x00200010u));
+        CHECK(r.bus.acpi_config.ss_hcnt == 1000 && r.bus.acpi_config.ss_lcnt == 1100);
+        CHECK(r.bus.acpi_config.fs_hcnt == 90 && r.bus.acpi_config.fs_lcnt == 160);
+        rig_free(&r);
+    }
+
     /* old controller: no SDA hold adjustment, and a warning */
     rig_init(&r, 8, 8);
     r.hw.comp_version = 0x3130302A;

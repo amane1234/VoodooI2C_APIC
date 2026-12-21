@@ -24,11 +24,11 @@ void VoodooI2CACPIController::setClkGating(VoodooI2CState enabled) {
 IOReturn VoodooI2CACPIController::setACPIPowerState(VoodooI2CState enabled) {
     if (enabled) {
         IOLog("%s::%s Set ACPI power state _PS0\n", getName(), physical_device.name);
-        if (!physical_device.acpi_device->evaluateObject("_PS0"))
+        if (physical_device.acpi_device->evaluateObject("_PS0") != kIOReturnSuccess)
             return kIOReturnNoPower;
     } else {
         IOLog("%s::%s Set ACPI power state _PS3\n", getName(), physical_device.name);
-        if (!physical_device.acpi_device->evaluateObject("_PS3"))
+        if (physical_device.acpi_device->evaluateObject("_PS3") != kIOReturnSuccess)
             return kIOReturnNoPower;
     }
     return kIOReturnSuccess;
@@ -66,6 +66,13 @@ bool VoodooI2CACPIController::start(IOService* provider) {
 
     legacy_intel_lpss = getProperty(kI2CPropIntelLpssKey) != nullptr;
     physical_device.acpi_device = OSDynamicCast(IOACPIPlatformDevice, provider);
+    if (!physical_device.acpi_device) {
+        // The personalities match by name on any IOService
+        IOLog("%s::%s Provider is not an ACPI device\n", getName(), physical_device.name);
+        super::stop(provider);
+        return false;
+    }
+
     setACPIPowerState(kVoodooI2CStateOn);
 
     // Once the base class started, a failure here has to undo it (see VoodooI2CPCIController::start)
@@ -92,6 +99,9 @@ bool VoodooI2CACPIController::start(IOService* provider) {
 }
 
 void VoodooI2CACPIController::stop(IOService* provider) {
+    // No setPowerState() may power the controller up again after this
+    PMstop();
+
     setClkGating(kVoodooI2CStateOff);
     setACPIPowerState(kVoodooI2CStateOff);
 
