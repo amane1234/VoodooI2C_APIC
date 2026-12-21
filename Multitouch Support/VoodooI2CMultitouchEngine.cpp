@@ -19,7 +19,10 @@ UInt8 VoodooI2CMultitouchEngine::getScore() {
 MultitouchReturn VoodooI2CMultitouchEngine::handleInterruptReport(VoodooI2CMultitouchEvent event, AbsoluteTime timestamp) {
     if (event.contact_count)
         IOLog("Contact Count: %d\n", event.contact_count);
-    
+
+    if (!event.transducers)
+        return MultitouchReturnContinue;
+
     for (int index = 0, count = event.transducers->getCount(); index < count; index++) {
         VoodooI2CDigitiserTransducer* transducer = OSDynamicCast(VoodooI2CDigitiserTransducer, event.transducers->getObject(index));
         

@@ -90,17 +90,14 @@ MultitouchReturn VoodooI2CNativeEngine::handleInterruptReport(VoodooI2CMultitouc
 }
 
 bool VoodooI2CNativeEngine::start(IOService* provider) {
-    if (!super::start(provider))
+    parentProvider = OSDynamicCast(VoodooI2CMultitouchInterface, provider);
+
+    if (!parentProvider)
         return false;
 
-    parentProvider = OSDynamicCast(VoodooI2CMultitouchInterface, provider);
-    
-    if (!parentProvider) {
-        return false;
-    }
-    
-    voodooInputInstance = nullptr;
-    
+    // Everything VoodooInput looks at has to be in place before super::start(), which calls registerService():
+    // matching runs on another thread, so VoodooInput (matched by "VoodooInputSupported") could be missed, or open
+    // us before voodooInputInstance was reset here, and the touchpad then stayed dead.
     setProperty(VOODOO_INPUT_LOGICAL_MAX_X_KEY, parentProvider->logical_max_x, 32);
     setProperty(VOODOO_INPUT_LOGICAL_MAX_Y_KEY, parentProvider->logical_max_y, 32);
     
@@ -111,7 +108,7 @@ bool VoodooI2CNativeEngine::start(IOService* provider) {
     
     nextForceClickPropertyLookup = 0;
 
-    return true;
+    return super::start(provider);
 }
 
 bool VoodooI2CNativeEngine::isForceClickEnabled() {
