@@ -72,12 +72,7 @@ bool VoodooI2CServices::start(IOService* provider) {
 
     if (!device_matcher || !terminate_matcher) {
         // stop() is not called for a start() that fails: undo what was done
-        if (device_matcher)
-            device_matcher->remove();
-        if (terminate_matcher)
-            terminate_matcher->remove();
-        OSSafeReleaseNULL(device_matcher);
-        OSSafeReleaseNULL(terminate_matcher);
+        removeMatchers();
         detachFromParent(getRegistryRoot(), gVoodooI2CPlane);
         return false;
     }
@@ -87,14 +82,20 @@ bool VoodooI2CServices::start(IOService* provider) {
     return true;
 }
 
-void VoodooI2CServices::stop(IOService* provider) {
-    if (device_matcher)
+void VoodooI2CServices::removeMatchers() {
+    // IONotifier::remove() also releases the notifier: another release here would be one too many
+    if (device_matcher) {
         device_matcher->remove();
-    if (terminate_matcher)
+        device_matcher = nullptr;
+    }
+    if (terminate_matcher) {
         terminate_matcher->remove();
+        terminate_matcher = nullptr;
+    }
+}
 
-    OSSafeReleaseNULL(device_matcher);
-    OSSafeReleaseNULL(terminate_matcher);
+void VoodooI2CServices::stop(IOService* provider) {
+    removeMatchers();
 
     detachFromParent(getRegistryRoot(), gVoodooI2CPlane);
 

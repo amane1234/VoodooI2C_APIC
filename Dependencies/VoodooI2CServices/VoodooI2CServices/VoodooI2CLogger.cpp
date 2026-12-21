@@ -37,6 +37,7 @@ bool VoodooI2CLogger::start(IOService* provider) {
 }
 
 void VoodooI2CLogger::stop(IOService *provider) {
-    detachFromChild(provider, VoodooI2CServices::gVoodooI2CPlane);
+    // start() made the provider the parent; detachFromChild() looked for it among the children and did nothing
+    detachFromParent(provider, VoodooI2CServices::gVoodooI2CPlane);
     super::stop(provider);
 }

@@ -42,6 +42,10 @@ class VoodooI2CServices : public IOService {
     IONotifier* device_matcher;
     IONotifier* terminate_matcher;
 
+    /* Removes the two matching notifications, if they are installed */
+
+    void removeMatchers();
+
     /* Called to attach a VoodooI2C related service into the VoodooI2C plane
      * @target The VoodooI2CServices instance
      * @ref_con A reference constant
