@@ -66,8 +66,8 @@ typedef struct {
 /* Clears everything: nothing found */
 void vi2c_acpi_init(VoodooI2CACPIResourcesParser* parser);
 
-/* Walks the descriptors of res[0..size). The first I2cSerialBus, GpioInt and (if no GpioInt was seen before
- * it) GpioIo are recorded. A descriptor that does not fit in the buffer is ignored. */
+/* Walks the descriptors of res[0..size). The first I2cSerialBus, the first GpioInt and the first GpioIo
+ * are recorded. A descriptor that does not fit in the buffer is ignored. */
 void vi2c_acpi_parse(VoodooI2CACPIResourcesParser* parser, const uint8_t* res, uint32_t size);
 
 #ifdef __cplusplus

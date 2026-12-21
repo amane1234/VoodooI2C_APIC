@@ -57,22 +57,25 @@ bool VoodooI2CDeviceNub::attach(IOService* provider, IOService* child) {
     if (has_gpio_interrupts) {
         gpio_controller = getGPIOController();
 
-        if (!gpio_controller) {
+        if (gpio_controller) {
+            // Give the GPIO controller some time to load
+            IOSleep(500);
+        } else if (apic_fallback_pin) {
+            // The held back APIC pin does not need VoodooGPIO: use it instead of giving the device up
+            IOLog("%s::%s Could not find GPIO controller\n", controller_name, child->getName());
+        } else {
             IOLog("%s::%s Could not find GPIO controller, exiting\n", controller_name, child->getName());
             return fail();
         }
-
-        // Give the GPIO controller some time to load
-        IOSleep(500);
     }
 
     // The pad is only queried when an APIC pin was held back in favour of GPIO (see VoodooI2CIrqPolicy.h)
-    const bool pad_usable = vi2c_irq_pad_check_needed(has_gpio_interrupts, apic_fallback_pin) ? isGPIOPadUsable() : true;
+    const bool pad_usable = vi2c_irq_pad_check_needed(has_gpio_interrupts, apic_fallback_pin) ? (gpio_controller && isGPIOPadUsable()) : true;
     const vi2c_attach_decision decision = vi2c_irq_decide_attach(has_gpio_interrupts, has_apic_interrupts, apic_fallback_pin, pad_usable);
 
     if (decision.switched_to_apic) {
         // The BIOS locked the pad for its own (APIC) routing, so GPIO mode would use the wrong
-        // polarity and storm. The APIC route the BIOS set up is the one that works.
+        // polarity and storm. The APIC route the BIOS set up is the one that works. (Or there is no VoodooGPIO.)
         IOLog("%s::%s GPIO pin 0x%x cannot be set up for IRQ type 0x%x, switching to APIC pin 0x%x\n", controller_name, child->getName(), gpio_pin, gpio_irq, apic_fallback_pin);
         OSSafeReleaseNULL(gpio_controller);
         has_gpio_interrupts = false;
@@ -276,16 +279,15 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
     // Linux gpiolib_acpi.ignore_interrupt: the interrupt pins in the boot argument vi2c-ignore-interrupt (for
     // example vi2c-ignore-interrupt=0x33,0x5f) are not used, GPIO pin and APIC pin alike: the satellite polls
     {
-        char ignore_list[64];
+        char ignore_list[128];
+        vi2c_pin_arg_init(ignore_list, sizeof(ignore_list));
         if (PE_parse_boot_argn("vi2c-ignore-interrupt", ignore_list, sizeof(ignore_list))) {
-            ignore_list[sizeof(ignore_list) - 1] = '\0';
-
-            bool ignored = resource_parser.found_gpio_interrupts && vi2c_pin_in_list(ignore_list, resource_parser.gpio_interrupts.pin_number);
+            bool ignored = resource_parser.found_gpio_interrupts && vi2c_pin_in_arg(ignore_list, sizeof(ignore_list), resource_parser.gpio_interrupts.pin_number);
 
             OSArray* specifiers = OSDynamicCast(OSArray, acpi_device->getProperty(gIOInterruptSpecifiersKey));
             OSData* specifier = specifiers ? OSDynamicCast(OSData, specifiers->getObject(0)) : nullptr;
             const UInt16* apic_pin = specifier ? reinterpret_cast<const UInt16*>(specifier->getBytesNoCopy(0, sizeof(UInt16))) : nullptr;
-            if (apic_pin && vi2c_pin_in_list(ignore_list, *apic_pin))
+            if (apic_pin && vi2c_pin_in_arg(ignore_list, sizeof(ignore_list), *apic_pin))
                 ignored = true;
 
             if (ignored) {
@@ -494,9 +496,10 @@ bool VoodooI2CDeviceNub::start(IOService* provider) {
     if (auto nameData = OSDynamicCast(OSData, getProperty("name")))
         setProperty("IOName", reinterpret_cast<const char*>(nameData->getBytesNoCopy()));
 
-    registerService();
-
+    // Before registerService(): VoodooI2CServices matches on it, on another thread
     setProperty("VoodooI2CServices Supported", kOSBooleanTrue);
+
+    registerService();
 
     return true;
 exit:

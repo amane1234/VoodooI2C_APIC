@@ -212,8 +212,8 @@ fn parse(parser: &mut VoodooI2CACPIResourcesParser, res: &[u8]) {
     }
 }
 
-/// Walks the descriptors of res[0..size). The first I2cSerialBus, GpioInt and (if no GpioInt was seen before
-/// it) GpioIo are recorded. A descriptor that does not fit in the buffer is ignored.
+/// Walks the descriptors of res[0..size). The first I2cSerialBus, the first GpioInt and the first GpioIo
+/// are recorded. A descriptor that does not fit in the buffer is ignored.
 #[no_mangle]
 pub unsafe extern "C" fn vi2c_acpi_parse(parser: *mut VoodooI2CACPIResourcesParser, res: *const u8, size: u32) {
     if parser.is_null() || res.is_null() || size == 0 {

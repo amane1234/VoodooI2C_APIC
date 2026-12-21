@@ -242,7 +242,7 @@ class EXPORT VoodooI2CDeviceNub : public IOService {
     VoodooGPIO* gpio_controller;
     int gpio_irq;
     UInt16 gpio_pin;
-    UInt8 i2c_address;
+    UInt16 i2c_address;   // 7 or 10 bits
     bool has_apic_interrupts {false};
     UInt16 apic_fallback_pin {0};   // APIC pin above 0x2f held back in favour of GPIO, 0 if none
     bool has_gpio_interrupts {false};

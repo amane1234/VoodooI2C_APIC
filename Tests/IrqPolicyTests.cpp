@@ -234,7 +234,9 @@ struct CoreNub {
 
         if (has_gpio_interrupts) {
             gpio_controller_held = in.gpio_controller;
-            if (!gpio_controller_held) {
+            if (!gpio_controller_held && apic_fallback_pin) {
+                out.logs.push_back("Could not find GPIO controller");
+            } else if (!gpio_controller_held) {
                 out.logs.push_back("Could not find GPIO controller, exiting");
                 return 1;
             }
@@ -242,8 +244,8 @@ struct CoreNub {
 
         bool pad_usable = true;
         if (vi2c_irq_pad_check_needed(has_gpio_interrupts, apic_fallback_pin)) {
-            out.pad_queried = true;
-            pad_usable = in.pad_usable;
+            out.pad_queried = gpio_controller_held;
+            pad_usable = gpio_controller_held && in.pad_usable;
         }
         const vi2c_attach_decision decision = vi2c_irq_decide_attach(has_gpio_interrupts, has_apic_interrupts, apic_fallback_pin, pad_usable);
 
@@ -288,7 +290,7 @@ int main() {
         {false, 0}, {true, 0}, {true, 1}, {true, 0x2f}, {true, 0x30}, {true, 0x33}, {true, 0xFFFF},
     };
     static const int irqs[] = {IRQ_TYPE_EDGE_RISING, IRQ_TYPE_EDGE_FALLING, IRQ_TYPE_EDGE_BOTH, IRQ_TYPE_LEVEL_HIGH, IRQ_TYPE_LEVEL_LOW};
-    unsigned long cases = 0, apic = 0, gpio = 0, polling = 0, switched = 0, deferred = 0, forced = 0, not_found = 0, no_controller = 0;
+    unsigned long cases = 0, apic = 0, gpio = 0, polling = 0, switched = 0, deferred = 0, forced = 0, not_found = 0, no_controller = 0, new_fallback = 0;
 
     for (unsigned bits = 0; bits < (1u << 11); bits++) {
         for (const auto& pin : pins) {
@@ -310,6 +312,13 @@ int main() {
                 c.gpio_irq = irq;
                 Outcome a = run<RefNub>(c);
                 Outcome b = run<CoreNub>(c);
+                // Deliberately different: with an APIC pin held back, a missing GPIO controller no longer gives up
+                // the device
+                if (a.attach_ret && a.apic_fallback_pin) {
+                    new_fallback++;
+                    CHECK(b.attach_ret == 0 && b.mode == "APIC" && b.has_apic && !b.has_gpio && !b.pad_queried);
+                    continue;
+                }
                 cases++;
                 if (!(a == b)) {
                     failures++;
@@ -328,9 +337,9 @@ int main() {
             }
         }
     }
-    printf("%lu cases identical to the original (APIC %lu, GPIO %lu, polling %lu; %lu pad switches, %lu deferred pins, %lu forced polling, %lu without I2C, %lu without GPIO controller)\n",
-           cases, apic, gpio, polling, switched, deferred, forced, not_found, no_controller);
-    CHECK(apic && gpio && polling && switched && deferred && forced && not_found && no_controller);
+    printf("%lu cases identical to the original (APIC %lu, GPIO %lu, polling %lu; %lu pad switches, %lu deferred pins, %lu forced polling, %lu without I2C, %lu without GPIO controller), %lu use the APIC pin without a GPIO controller\n",
+           cases, apic, gpio, polling, switched, deferred, forced, not_found, no_controller, new_fallback);
+    CHECK(new_fallback && apic && gpio && polling && switched && deferred && forced && not_found && no_controller);
 
     // spot checks of the documented behaviour
     {
