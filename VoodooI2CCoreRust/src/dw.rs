@@ -5,13 +5,13 @@
 //!
 //! Context rules are those of the C++ driver: dwi2c_handle_interrupt() runs in direct interrupt context (it must not
 //! block or allocate; the ops it uses are read_reg, write_reg and wake) while a transfer waits on another thread, so
-//! no Rust reference to the bus is ever created: everything goes through the raw pointer, and command_complete is an
-//! atomic with the release/acquire orderings.
+//! every field of the bus that can change is an atomic and the bus is only ever borrowed shared. The orderings are
+//! relaxed (a plain load or store on x86_64), except command_complete with release/acquire.
 
 use core::ffi::{c_char, c_int};
 use core::mem::{offset_of, size_of};
-use core::ptr::{self, null_mut};
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::ptr::null_mut;
+use core::sync::atomic::{AtomicI32, AtomicPtr, AtomicU32, AtomicU8, Ordering};
 
 // ---- register map and bits (VoodooI2CControllerConstants.hpp) ----
 
@@ -147,47 +147,59 @@ pub struct dwi2c_props {
 
 type Ctx = *mut core::ffi::c_void;
 
-/// All of them must be set, as for the C code
+/// All of them must be set, as for the C code. By the contract of DWI2CCore.h they may be called with the `ctx` of the
+/// bus they belong to, which is why they are safe to call here: the fields are private, so a table only comes from C.
 #[repr(C)]
 pub struct dwi2c_ops {
-    pub read_reg: unsafe extern "C" fn(Ctx, u32) -> u32,
-    pub write_reg: unsafe extern "C" fn(Ctx, u32, u32),
-    pub udelay: unsafe extern "C" fn(Ctx, u32),
-    pub msleep: unsafe extern "C" fn(Ctx, u32),
-    pub now_ns: unsafe extern "C" fn(Ctx) -> u64,
-    pub wake: unsafe extern "C" fn(Ctx),
-    pub sleep_slice: unsafe extern "C" fn(Ctx, u64),
-    pub acpi_params: unsafe extern "C" fn(Ctx, *const c_char, *mut u32, *mut u32, *mut u32) -> bool,
-    pub log: unsafe extern "C" fn(Ctx, *const c_char, u32),
+    read_reg: extern "C" fn(Ctx, u32) -> u32,
+    write_reg: extern "C" fn(Ctx, u32, u32),
+    udelay: extern "C" fn(Ctx, u32),
+    msleep: extern "C" fn(Ctx, u32),
+    now_ns: extern "C" fn(Ctx) -> u64,
+    wake: extern "C" fn(Ctx),
+    sleep_slice: extern "C" fn(Ctx, u64),
+    acpi_params: extern "C" fn(Ctx, *const c_char, *mut u32, *mut u32, *mut u32) -> bool,
+    log: extern "C" fn(Ctx, *const c_char, u32),
+}
+
+/// A `dwi2c_bus_config` inside the bus
+#[repr(C)]
+struct AtomicBusConfig {
+    ss_hcnt: AtomicU32,
+    fs_hcnt: AtomicU32,
+    ss_lcnt: AtomicU32,
+    fs_lcnt: AtomicU32,
+    sda_hold: AtomicU32,
 }
 
 #[repr(C)]
 pub struct dwi2c_bus {
-    pub ops: *const dwi2c_ops,
-    pub ctx: Ctx,
+    // set by C before the first call and never changed; the table is a static of the driver
+    ops: &'static dwi2c_ops,
+    ctx: Ctx,
 
-    pub abort_source: u32,
-    pub acpi_config: dwi2c_bus_config,
-    pub awake: u8,
-    pub bus_config: u32,
-    pub command_error: c_int,
-    pub command_complete: u8,
-    pub functionality: u32,
-    pub messages: *mut dwi2c_message,
-    pub message_error: c_int,
-    pub message_number: c_int,
-    pub message_read_index: c_int,
-    pub message_write_index: c_int,
-    pub name: *const c_char,
-    pub receive_buffer_length: u32,
-    pub receive_buffer: *mut u8,
-    pub receive_fifo_depth: u32,
-    pub receive_outstanding: c_int,
-    pub status: u32,
-    pub transaction_buffer_length: u32,
-    pub transaction_buffer: *mut u8,
-    pub transaction_fifo_depth: u32,
-    pub access_intr_mask_workaround: u8,
+    abort_source: AtomicU32,
+    acpi_config: AtomicBusConfig,
+    awake: AtomicU8,
+    bus_config: AtomicU32,
+    command_error: AtomicI32,
+    command_complete: AtomicU8,
+    functionality: AtomicU32,
+    messages: AtomicPtr<dwi2c_message>,
+    message_error: AtomicI32,
+    message_number: AtomicI32,
+    message_read_index: AtomicI32,
+    message_write_index: AtomicI32,
+    name: AtomicPtr<c_char>,
+    receive_buffer_length: AtomicU32,
+    receive_buffer: AtomicPtr<u8>,
+    receive_fifo_depth: AtomicU32,
+    receive_outstanding: AtomicI32,
+    status: AtomicU32,
+    transaction_buffer_length: AtomicU32,
+    transaction_buffer: AtomicPtr<u8>,
+    transaction_fifo_depth: AtomicU32,
+    access_intr_mask_workaround: AtomicU8,
 }
 
 // The layout of DWI2CCore.h on LP64 (numbers from a C compiler)
@@ -215,31 +227,25 @@ const _: () = {
 
 use core::ffi::CStr;
 
-type Bus = *mut dwi2c_bus;
-
 // ---- the only place that touches the C memory ----
 
 /// Access to the C side of the engine: the bus, its ops, the caller's message list and data buffers.
 ///
-/// Everything unsafe in the engine is in this module. Outside it the engine is safe code that works on
-/// copies: a field is read or written on its own through the raw pointer, as the C code does, and no Rust
-/// reference to the bus is ever created, since dwi2c_handle_interrupt() runs in interrupt context (and in the
-/// tests, from inside an op) while a transfer is in progress on another thread.
-///
-/// The handles can only be made from pointers that come from C (`BusRef::new`, `MessageList::new`) or from data
-/// that C put there (`Message::buffer`), so the safe methods rely on the contract of those two constructors.
+/// The unsafe code of the engine is in this module and at the two entry points that take a message list. The
+/// contract of DWI2CCore.h: the bus has its ops set and stays valid for the call; while a transfer runs, `messages`
+/// holds `message_number` messages and each message buffer holds `length` bytes; concurrent access follows the C
+/// driver's rules (interrupt handler versus transfer thread).
 mod access {
     use super::*;
+    use core::sync::atomic::Ordering::Relaxed;
 
-    /// The bus that C passed in
-    #[derive(Clone, Copy)]
-    pub(super) struct BusRef(*mut dwi2c_bus);
+    pub(super) type BusRef<'a> = &'a dwi2c_bus;
 
     /// The caller's message array and its count, as passed to dwi2c_prepare_transfer()
     #[derive(Clone, Copy)]
-    pub(super) struct MessageList {
+    pub(super) struct MessageList<'a> {
         messages: *mut dwi2c_message,
-        number: *const c_int,
+        number: &'a c_int,
     }
 
     /// A copy of one message; its buffer can only be reached as a `Cursor`
@@ -250,179 +256,170 @@ mod access {
     #[derive(Clone, Copy)]
     pub(super) struct Cursor(*mut u8);
 
-    impl BusRef {
-        /// # Safety
-        /// `bus` points to a `dwi2c_bus` with every op set, and stays valid for the call. While a transfer runs,
-        /// `messages` holds `message_number` messages and each message buffer holds `length` bytes (the contract of
-        /// DWI2CCore.h); concurrent access follows the C driver's rules (interrupt handler versus transfer thread).
-        #[inline(always)]
-        pub(super) unsafe fn new(bus: Bus) -> Self {
-            BusRef(bus)
-        }
-
+    impl dwi2c_bus {
         // ops
 
         #[inline(always)]
-        pub(super) fn rd(self, reg: u32) -> u32 {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).read_reg)((*self.0).ctx, reg) }
+        pub(super) fn rd(&self, reg: u32) -> u32 {
+            (self.ops.read_reg)(self.ctx, reg)
         }
 
         #[inline(always)]
-        pub(super) fn wr(self, value: u32, reg: u32) {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).write_reg)((*self.0).ctx, value, reg) }
+        pub(super) fn wr(&self, value: u32, reg: u32) {
+            (self.ops.write_reg)(self.ctx, value, reg)
         }
 
         #[inline(always)]
-        pub(super) fn udelay(self, us: u32) {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).udelay)((*self.0).ctx, us) }
+        pub(super) fn udelay(&self, us: u32) {
+            (self.ops.udelay)(self.ctx, us)
         }
 
         #[inline(always)]
-        pub(super) fn msleep(self, ms: u32) {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).msleep)((*self.0).ctx, ms) }
+        pub(super) fn msleep(&self, ms: u32) {
+            (self.ops.msleep)(self.ctx, ms)
         }
 
         #[inline(always)]
-        pub(super) fn now_ns(self) -> u64 {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).now_ns)((*self.0).ctx) }
+        pub(super) fn now_ns(&self) -> u64 {
+            (self.ops.now_ns)(self.ctx)
         }
 
         #[inline(always)]
-        pub(super) fn wake(self) {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).wake)((*self.0).ctx) }
+        pub(super) fn wake(&self) {
+            (self.ops.wake)(self.ctx)
         }
 
         #[inline(always)]
-        pub(super) fn sleep_slice(self, ns: u64) {
-            // SAFETY: BusRef::new
-            unsafe { ((*(*self.0).ops).sleep_slice)((*self.0).ctx, ns) }
+        pub(super) fn sleep_slice(&self, ns: u64) {
+            (self.ops.sleep_slice)(self.ctx, ns)
         }
 
         #[inline(always)]
-        pub(super) fn log(self, message: &CStr, arg: u32) {
-            // SAFETY: BusRef::new; the message is NUL-terminated
-            unsafe { ((*(*self.0).ops).log)((*self.0).ctx, message.as_ptr(), arg) }
+        pub(super) fn log(&self, message: &CStr, arg: u32) {
+            (self.ops.log)(self.ctx, message.as_ptr(), arg)
         }
 
         /// The ACPI method `name` fills in what it has; `third` may be absent
-        pub(super) fn acpi_params(self, name: &CStr, first: &mut u32, second: &mut u32, third: Option<&mut u32>) -> bool {
+        pub(super) fn acpi_params(&self, name: &CStr, first: &mut u32, second: &mut u32, third: Option<&mut u32>) -> bool {
             let third = third.map_or(null_mut(), |t| t as *mut u32);
-            // SAFETY: BusRef::new; the three pointers are valid for writes or null
-            unsafe { ((*(*self.0).ops).acpi_params)((*self.0).ctx, name.as_ptr(), first, second, third) }
+            (self.ops.acpi_params)(self.ctx, name.as_ptr(), first, second, third)
+        }
+
+        // the bus timing from the ACPI tables
+
+        pub(super) fn acpi_config(&self) -> dwi2c_bus_config {
+            let c = &self.acpi_config;
+            dwi2c_bus_config {
+                ss_hcnt: c.ss_hcnt.load(Relaxed),
+                fs_hcnt: c.fs_hcnt.load(Relaxed),
+                ss_lcnt: c.ss_lcnt.load(Relaxed),
+                fs_lcnt: c.fs_lcnt.load(Relaxed),
+                sda_hold: c.sda_hold.load(Relaxed),
+            }
+        }
+
+        pub(super) fn set_acpi_config(&self, value: dwi2c_bus_config) {
+            let c = &self.acpi_config;
+            c.ss_hcnt.store(value.ss_hcnt, Relaxed);
+            c.fs_hcnt.store(value.fs_hcnt, Relaxed);
+            c.ss_lcnt.store(value.ss_lcnt, Relaxed);
+            c.fs_lcnt.store(value.fs_lcnt, Relaxed);
+            c.sda_hold.store(value.sda_hold, Relaxed);
         }
 
         // the completion flag, shared with the interrupt handler
 
-        pub(super) fn set_command_complete(self, value: u8) {
-            // SAFETY: BusRef::new; the byte is only accessed atomically
-            unsafe { AtomicU8::from_ptr(ptr::addr_of_mut!((*self.0).command_complete)) }.store(value, Ordering::Release)
+        pub(super) fn set_command_complete(&self, value: u8) {
+            self.command_complete.store(value, Ordering::Release)
         }
 
-        pub(super) fn command_complete(self) -> u8 {
-            // SAFETY: as above
-            unsafe { AtomicU8::from_ptr(ptr::addr_of_mut!((*self.0).command_complete)) }.load(Ordering::Acquire)
+        pub(super) fn command_complete(&self) -> u8 {
+            self.command_complete.load(Ordering::Acquire)
         }
 
         // the message list
 
-        pub(super) fn set_messages(self, list: MessageList) {
-            self.set_messages_ptr(list.messages);
+        pub(super) fn set_messages(&self, list: MessageList) {
+            self.messages.store(list.messages, Relaxed);
         }
 
         /// The message at `index` of the current list (0 <= index < message_number)
-        pub(super) fn message(self, index: c_int) -> Message {
-            // SAFETY: BusRef::new; the engine only asks for indices below message_number
-            Message(unsafe { self.messages_ptr().offset(index as isize).read() })
+        pub(super) fn message(&self, index: c_int) -> Message {
+            // SAFETY: the module contract; the engine only asks for indices below message_number
+            Message(unsafe { self.messages.load(Relaxed).offset(index as isize).read() })
         }
 
         /// Forgets the list and the buffers (see forget_messages)
-        pub(super) fn clear_message_pointers(self) {
-            self.set_messages_ptr(null_mut());
-            self.set_transaction_buffer(Cursor(null_mut()));
-            self.set_receive_buffer(Cursor(null_mut()));
+        pub(super) fn clear_message_pointers(&self) {
+            self.messages.store(null_mut(), Relaxed);
+            self.transaction_buffer.store(null_mut(), Relaxed);
+            self.receive_buffer.store(null_mut(), Relaxed);
         }
 
-        pub(super) fn transaction_buffer(self) -> Cursor {
-            Cursor(self.transaction_buffer_ptr())
+        pub(super) fn transaction_buffer(&self) -> Cursor {
+            Cursor(self.transaction_buffer.load(Relaxed))
         }
 
-        pub(super) fn set_transaction_buffer(self, cursor: Cursor) {
-            self.set_transaction_buffer_ptr(cursor.0);
+        pub(super) fn set_transaction_buffer(&self, cursor: Cursor) {
+            self.transaction_buffer.store(cursor.0, Relaxed);
         }
 
-        pub(super) fn receive_buffer(self) -> Cursor {
-            Cursor(self.receive_buffer_ptr())
+        pub(super) fn receive_buffer(&self) -> Cursor {
+            Cursor(self.receive_buffer.load(Relaxed))
         }
 
-        pub(super) fn set_receive_buffer(self, cursor: Cursor) {
-            self.set_receive_buffer_ptr(cursor.0);
+        pub(super) fn set_receive_buffer(&self, cursor: Cursor) {
+            self.receive_buffer.store(cursor.0, Relaxed);
         }
     }
 
-    /// One getter and one setter per field, each a single read or write through the raw pointer
+    /// One getter and one setter per field, each a single load or store
     macro_rules! fields {
-        ($vis:vis $($field:ident, $get:ident, $set:ident: $t:ty;)*) => {
-            impl BusRef {
+        ($($field:ident, $set:ident: $t:ty;)*) => {
+            impl dwi2c_bus {
                 $(
                     #[inline(always)]
-                    $vis fn $get(self) -> $t {
-                        // SAFETY: BusRef::new
-                        unsafe { ptr::addr_of!((*self.0).$field).read() }
+                    pub(super) fn $field(&self) -> $t {
+                        self.$field.load(Relaxed)
                     }
                     #[inline(always)]
                     #[allow(dead_code)]
-                    $vis fn $set(self, value: $t) {
-                        // SAFETY: BusRef::new
-                        unsafe { ptr::addr_of_mut!((*self.0).$field).write(value) }
+                    pub(super) fn $set(&self, value: $t) {
+                        self.$field.store(value, Relaxed)
                     }
                 )*
             }
         };
     }
 
-    fields! { pub(super)
-        abort_source, abort_source, set_abort_source: u32;
-        acpi_config, acpi_config, set_acpi_config: dwi2c_bus_config;
-        awake, awake, set_awake: u8;
-        bus_config, bus_config, set_bus_config: u32;
-        command_error, command_error, set_command_error: c_int;
-        message_error, message_error, set_message_error: c_int;
-        message_number, message_number, set_message_number: c_int;
-        message_read_index, message_read_index, set_message_read_index: c_int;
-        message_write_index, message_write_index, set_message_write_index: c_int;
-        receive_buffer_length, receive_buffer_length, set_receive_buffer_length: u32;
-        receive_fifo_depth, receive_fifo_depth, set_receive_fifo_depth: u32;
-        receive_outstanding, receive_outstanding, set_receive_outstanding: c_int;
-        status, status, set_status: u32;
-        transaction_buffer_length, transaction_buffer_length, set_transaction_buffer_length: u32;
-        transaction_fifo_depth, transaction_fifo_depth, set_transaction_fifo_depth: u32;
-        access_intr_mask_workaround, access_intr_mask_workaround, set_access_intr_mask_workaround: u8;
-    }
-
-    // The pointer fields stay inside this module; the engine sees them only as MessageList, Message and Cursor
     fields! {
-        messages, messages_ptr, set_messages_ptr: *mut dwi2c_message;
-        receive_buffer, receive_buffer_ptr, set_receive_buffer_ptr: *mut u8;
-        transaction_buffer, transaction_buffer_ptr, set_transaction_buffer_ptr: *mut u8;
+        abort_source, set_abort_source: u32;
+        awake, set_awake: u8;
+        bus_config, set_bus_config: u32;
+        command_error, set_command_error: c_int;
+        message_error, set_message_error: c_int;
+        message_number, set_message_number: c_int;
+        message_read_index, set_message_read_index: c_int;
+        message_write_index, set_message_write_index: c_int;
+        receive_buffer_length, set_receive_buffer_length: u32;
+        receive_fifo_depth, set_receive_fifo_depth: u32;
+        receive_outstanding, set_receive_outstanding: c_int;
+        status, set_status: u32;
+        transaction_buffer_length, set_transaction_buffer_length: u32;
+        transaction_fifo_depth, set_transaction_fifo_depth: u32;
+        access_intr_mask_workaround, set_access_intr_mask_workaround: u8;
     }
 
-    impl MessageList {
+    impl<'a> MessageList<'a> {
         /// # Safety
-        /// `messages` and `number` are what DWI2CCore.h asks of dwi2c_prepare_transfer(): `number` is readable, and
-        /// `messages` holds `*number` messages whose buffers stay valid until the transfer returns.
-        pub(super) unsafe fn new(messages: *mut dwi2c_message, number: *const c_int) -> Self {
+        /// `messages` is what DWI2CCore.h asks of dwi2c_prepare_transfer(): it holds `*number` messages whose
+        /// buffers stay valid until the transfer returns.
+        pub(super) unsafe fn new(messages: *mut dwi2c_message, number: &'a c_int) -> Self {
             MessageList { messages, number }
         }
 
         pub(super) fn number(self) -> c_int {
-            // SAFETY: MessageList::new
-            unsafe { self.number.read() }
+            *self.number
         }
     }
 
@@ -444,7 +441,7 @@ mod access {
     impl Cursor {
         /// The byte here; the engine stays within the message's length
         pub(super) fn read(self) -> u8 {
-            // SAFETY: BusRef::new (a message buffer holds `length` bytes)
+            // SAFETY: the module contract (a message buffer holds `length` bytes)
             unsafe { self.0.read() }
         }
 
@@ -478,91 +475,86 @@ pub extern "C" fn dwi2c_scl_lcnt(clk: u32, t_low: u32, t_fall: u32) -> u32 {
     (div_round_closest_ull(clk as u64 * t_low.wrapping_add(t_fall) as u64, MICRO_DIV) as u32).wrapping_sub(1)
 }
 
-// ---- the C entry points: the pointers become handles, the rest is safe code ----
+// ---- the C entry points ----
 
 /// Reads the FIFO depths and derives the bus timing from props, SSCN/FMCN and the controller version.
 /// DWI2C_ERROR if there is no clock rate.
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_get_bus_config(bus: Bus, props: *const dwi2c_props) -> u32 {
-    // SAFETY: the caller passes a valid bus and props
-    get_bus_config(unsafe { BusRef::new(bus) }, unsafe { &*props })
+pub extern "C" fn dwi2c_get_bus_config(bus: &dwi2c_bus, props: &dwi2c_props) -> u32 {
+    get_bus_config(bus, props)
 }
 
 /// Writes the timing, thresholds and configuration into the controller
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_init_bus(bus: Bus) -> u32 {
-    // SAFETY: the caller passes a valid bus
-    init_bus(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_init_bus(bus: &dwi2c_bus) -> u32 {
+    init_bus(bus)
 }
 
 /// Enables (true) or disables the controller and waits up to 250 ms for it to follow
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_toggle_bus_state(bus: Bus, enable: bool) -> u32 {
-    // SAFETY: the caller passes a valid bus
-    toggle_bus_state(unsafe { BusRef::new(bus) }, enable)
+pub extern "C" fn dwi2c_toggle_bus_state(bus: &dwi2c_bus, enable: bool) -> u32 {
+    toggle_bus_state(bus, enable)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_toggle_interrupts(bus: Bus, enable: bool) {
-    // SAFETY: the caller passes a valid bus
-    toggle_interrupts(unsafe { BusRef::new(bus) }, enable)
+pub extern "C" fn dwi2c_toggle_interrupts(bus: &dwi2c_bus, enable: bool) {
+    toggle_interrupts(bus, enable)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_wait_bus_not_busy(bus: Bus) -> u32 {
-    // SAFETY: the caller passes a valid bus
-    wait_bus_not_busy(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_wait_bus_not_busy(bus: &dwi2c_bus) -> u32 {
+    wait_bus_not_busy(bus)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_read_clear_interrupt_bits(bus: Bus) -> u32 {
-    // SAFETY: the caller passes a valid bus
-    read_clear_interrupt_bits(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_read_clear_interrupt_bits(bus: &dwi2c_bus) -> u32 {
+    read_clear_interrupt_bits(bus)
 }
 
+/// With a transfer in progress
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_read_from_bus(bus: Bus) {
-    // SAFETY: the caller passes a valid bus with a transfer in progress
-    read_from_bus(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_read_from_bus(bus: &dwi2c_bus) {
+    read_from_bus(bus)
 }
 
+/// With a transfer in progress
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_transfer_message_to_bus(bus: Bus) {
-    // SAFETY: the caller passes a valid bus with a transfer in progress
-    transfer_message_to_bus(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_transfer_message_to_bus(bus: &dwi2c_bus) {
+    transfer_message_to_bus(bus)
 }
 
 /// Interrupt service. The caller masks and unmasks the interrupt line around it.
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_handle_interrupt(bus: Bus) {
-    // SAFETY: the caller passes a valid bus
-    handle_interrupt(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_handle_interrupt(bus: &dwi2c_bus) {
+    handle_interrupt(bus)
 }
 
+/// With a transfer in progress
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_request_transfer(bus: Bus) {
-    // SAFETY: the caller passes a valid bus with a transfer in progress
-    request_transfer(unsafe { BusRef::new(bus) })
+pub extern "C" fn dwi2c_request_transfer(bus: &dwi2c_bus) {
+    request_transfer(bus)
 }
 
+/// # Safety
+/// `messages` holds `*number` messages, as DWI2CCore.h asks.
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_prepare_transfer(bus: Bus, messages: *mut dwi2c_message, number: *mut c_int) -> u32 {
-    // SAFETY: the caller passes a valid bus, message list and count
-    let (bus, list) = unsafe { (BusRef::new(bus), MessageList::new(messages, number)) };
-    prepare_transfer(bus, list)
+pub unsafe extern "C" fn dwi2c_prepare_transfer(bus: &dwi2c_bus, messages: *mut dwi2c_message, number: &c_int) -> u32 {
+    // SAFETY: the caller's contract
+    prepare_transfer(bus, unsafe { MessageList::new(messages, number) })
 }
 
 /// The whole transfer: validates the message list, then tries up to 6 times while the engine reports
 /// DWI2C_NOT_READY. The caller serialises transfers and runs this on the command gate.
+///
+/// # Safety
+/// `messages` is NULL or holds `*number` messages.
 #[no_mangle]
-pub unsafe extern "C" fn dwi2c_transfer(bus: Bus, messages: *mut dwi2c_message, number: *mut c_int) -> u32 {
-    // SAFETY: the caller passes a valid bus and count; the list holds *number messages
-    let (bus, list) = unsafe { (BusRef::new(bus), MessageList::new(messages, number)) };
-    if messages.is_null() || list.number() <= 0 {
+pub unsafe extern "C" fn dwi2c_transfer(bus: &dwi2c_bus, messages: *mut dwi2c_message, number: &c_int) -> u32 {
+    if messages.is_null() || *number <= 0 {
         return DWI2C_BAD_ARGUMENT;
     }
-    // SAFETY: checked above: not null, *number > 0 messages
-    let slice = unsafe { core::slice::from_raw_parts(messages, list.number() as usize) };
+    // SAFETY: not null, *number > 0 messages (the caller's contract)
+    let (slice, list) = unsafe { (core::slice::from_raw_parts(messages, *number as usize), MessageList::new(messages, number)) };
     transfer(bus, slice, list)
 }
 
