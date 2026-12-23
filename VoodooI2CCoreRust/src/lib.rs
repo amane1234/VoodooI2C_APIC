@@ -15,6 +15,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod acpi;
+pub mod cstr;
 pub mod dw;
 pub mod irq;
 pub mod ne;

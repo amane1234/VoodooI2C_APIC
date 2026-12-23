@@ -1,6 +1,8 @@
 //! The boot argument pin list of VoodooI2CPinList.h ("vi2c-ignore-interrupt=0x33,0x5f"): decimal and 0x
 //! hexadecimal numbers separated by commas or spaces, anything else is skipped.
 
+use crate::cstr::CArg;
+
 fn parse(token: &[u8]) -> Option<u32> {
     let (base, digits) = match token {
         [b'0', b'x' | b'X', rest @ ..] => (16, rest),
@@ -29,20 +31,9 @@ fn arg_has(arg: &mut [u8], pin: u32) -> bool {
     list_has(&arg[..end], pin)
 }
 
-/// # Safety
-/// `list` is NULL or a NUL terminated string.
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_pin_in_list(list: *const u8, pin: u32) -> bool {
-    if list.is_null() {
-        return false;
-    }
-    let mut length = 0;
-    // SAFETY: every byte up to the NUL belongs to the string
-    while unsafe { *list.add(length) } != 0 {
-        length += 1;
-    }
-    // SAFETY: as above
-    list_has(unsafe { core::slice::from_raw_parts(list, length) }, pin)
+pub extern "C" fn vi2c_pin_in_list(list: Option<CArg>, pin: u32) -> bool {
+    list.is_some_and(|list| list_has(list.bytes(), pin))
 }
 
 /// # Safety

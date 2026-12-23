@@ -1,6 +1,9 @@
 //! The bus speed decision of VoodooI2CBusSpeed.h, as Linux makes it: the slowest device wins, rounded down to a
 //! standard speed, two lists of devices override it.
 
+use crate::cstr::CArg;
+use core::mem::MaybeUninit;
+
 const STANDARD: u32 = 100_000;
 const FAST: u32 = 400_000;
 const FAST_PLUS: u32 = 1_000_000;
@@ -18,16 +21,9 @@ pub struct vi2c_bus_speed_lookup {
     pub force_speed: u32,
 }
 
-/// Whether the NUL terminated `hid` (or NULL) is one of `ids`
-///
-/// # Safety
-/// `hid` is NULL or a NUL terminated string.
-unsafe fn listed(hid: *const u8, ids: &[&[u8]]) -> bool {
-    !hid.is_null()
-        && ids.iter().any(|id| {
-            // SAFETY: `all` stops at the first difference, so nothing after the NUL of `hid` is read
-            id.iter().chain(&[0]).enumerate().all(|(i, &c)| unsafe { *hid.add(i) } == c)
-        })
+/// Whether `hid` (or NULL) is one of `ids`
+fn listed(hid: Option<CArg>, ids: &[&[u8]]) -> bool {
+    hid.is_some_and(|hid| ids.contains(&hid.bytes()))
 }
 
 #[no_mangle]
@@ -35,51 +31,35 @@ pub extern "C" fn vi2c_round_bus_speed(hz: u32) -> u32 {
     [HIGH, FAST_PLUS, FAST, STANDARD].into_iter().find(|&speed| hz >= speed).unwrap_or(0)
 }
 
-/// # Safety
-/// `hid` is NULL or a NUL terminated string.
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_device_needs_400khz(hid: *const u8) -> bool {
-    // SAFETY: the caller's contract
-    unsafe { listed(hid, &NEEDS_400KHZ) }
+pub extern "C" fn vi2c_device_needs_400khz(hid: Option<CArg>) -> bool {
+    listed(hid, &NEEDS_400KHZ)
 }
 
-/// # Safety
-/// `hid` is NULL or a NUL terminated string.
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_device_needs_100khz(hid: *const u8) -> bool {
-    // SAFETY: the caller's contract
-    unsafe { listed(hid, &NEEDS_100KHZ) }
+pub extern "C" fn vi2c_device_needs_100khz(hid: Option<CArg>) -> bool {
+    listed(hid, &NEEDS_100KHZ)
 }
 
-/// # Safety
-/// `l` is writable.
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_bus_speed_init(l: *mut vi2c_bus_speed_lookup) {
-    // SAFETY: the caller's contract
-    unsafe { l.write(vi2c_bus_speed_lookup { min_speed: u32::MAX, force_speed: 0 }) }
+pub extern "C" fn vi2c_bus_speed_init(l: &mut MaybeUninit<vi2c_bus_speed_lookup>) {
+    l.write(vi2c_bus_speed_lookup { min_speed: u32::MAX, force_speed: 0 });
 }
 
-/// # Safety
-/// `l` was set up by vi2c_bus_speed_init(), `hid` is NULL or a NUL terminated string.
+/// `l` was set up by vi2c_bus_speed_init()
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_bus_speed_add(l: *mut vi2c_bus_speed_lookup, speed_hz: u32, hid: *const u8) {
-    // SAFETY: the caller's contract
-    let (l, needs_400, needs_100) = unsafe { (&mut *l, listed(hid, &NEEDS_400KHZ), listed(hid, &NEEDS_100KHZ)) };
+pub extern "C" fn vi2c_bus_speed_add(l: &mut vi2c_bus_speed_lookup, speed_hz: u32, hid: Option<CArg>) {
     l.min_speed = l.min_speed.min(speed_hz);
-    if needs_400 {
+    if listed(hid, &NEEDS_400KHZ) {
         l.force_speed = FAST;
     }
-    if needs_100 {
+    if listed(hid, &NEEDS_100KHZ) {
         l.force_speed = STANDARD;
     }
 }
 
-/// # Safety
-/// `l` was set up by vi2c_bus_speed_init().
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_bus_speed_result(l: *const vi2c_bus_speed_lookup) -> u32 {
-    // SAFETY: the caller's contract
-    let l = unsafe { &*l };
+pub extern "C" fn vi2c_bus_speed_result(l: &vi2c_bus_speed_lookup) -> u32 {
     if l.force_speed != 0 {
         l.force_speed
     } else if l.min_speed != u32::MAX {

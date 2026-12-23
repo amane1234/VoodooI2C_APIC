@@ -2,7 +2,7 @@
 //! VoodooGPIO, or polling), as pure functions of what the ACPI tables declare, the boot arguments and whether
 //! VoodooGPIO can program the pad. Same names and C ABI as VoodooI2CIrqPolicy.h.
 
-use core::ffi::c_char;
+use core::ffi::{c_char, CStr};
 use core::mem::{offset_of, size_of};
 
 /// An APIC pin above this is only a fallback when the device also declares a GPIO interrupt
@@ -136,10 +136,14 @@ pub extern "C" fn vi2c_irq_decide_attach(has_gpio: bool, has_apic: bool, apic_fa
 /// The value of the "Interrupt Mode" property (a NUL-terminated static string)
 #[no_mangle]
 pub extern "C" fn vi2c_irq_mode_name(mode: u32) -> *const c_char {
+    mode_name(mode).as_ptr()
+}
+
+fn mode_name(mode: u32) -> &'static CStr {
     match mode {
-        VI2C_IRQ_GPIO => c"GPIO".as_ptr(),
-        VI2C_IRQ_APIC => c"APIC".as_ptr(),
-        _ => c"Polling".as_ptr(),
+        VI2C_IRQ_GPIO => c"GPIO",
+        VI2C_IRQ_APIC => c"APIC",
+        _ => c"Polling",
     }
 }
 
@@ -152,7 +156,6 @@ pub extern "C" fn vi2c_irq_gpio_is_level(gpio_irq: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::ffi::CStr;
 
     #[test]
     fn resources() {
@@ -191,7 +194,7 @@ mod tests {
 
     #[test]
     fn names_and_levels() {
-        let name = |m| unsafe { CStr::from_ptr(vi2c_irq_mode_name(m)) }.to_str().unwrap();
+        let name = |m| mode_name(m).to_str().unwrap();
         assert_eq!((name(VI2C_IRQ_GPIO), name(VI2C_IRQ_APIC), name(VI2C_IRQ_POLLING), name(99)), ("GPIO", "APIC", "Polling", "Polling"));
         assert!(vi2c_irq_gpio_is_level(4) && vi2c_irq_gpio_is_level(8) && !vi2c_irq_gpio_is_level(3) && !vi2c_irq_gpio_is_level(0));
     }

@@ -9,7 +9,6 @@
 
 use core::ffi::c_void;
 use core::mem::{offset_of, size_of};
-use core::ptr::{addr_of_mut, write_bytes};
 use core::slice;
 
 pub const VI2C_NE_MAX_SNAPSHOT: u32 = 11;
@@ -45,15 +44,19 @@ pub struct vi2c_ne_transducer {
     pub last_pressure: u16,
 }
 
+// The padding of the C structs is named, so that clearing a transducer clears every byte, as the C++ memset did
 #[repr(C)]
+#[derive(Default)]
 pub struct TouchCoordinates {
     pub x: u32,
     pub y: u32,
     pub pressure: u8,
     pub width: u8,
+    padding: [u8; 2],
 }
 
 #[repr(C)]
+#[derive(Default)]
 pub struct VoodooInputTransducer {
     pub timestamp: u64,
     pub finger_type: u32,
@@ -66,9 +69,11 @@ pub struct VoodooInputTransducer {
     pub current: TouchCoordinates,
     pub previous: TouchCoordinates,
     pub max_pressure: u32,
+    padding: u32,
 }
 
 #[repr(C)]
+#[derive(Default)]
 pub struct VoodooInputEvent {
     pub contact_count: u8,
     pub timestamp: u64,
@@ -93,6 +98,10 @@ const _: () = {
 };
 
 /// Builds the event into `message`. False, with `message` untouched, when there is nothing to send.
+/// `force_click_enabled` may be called with `ctx`.
+///
+/// # Safety
+/// `snapshot` has `snapshot_count` entries (it may be NULL when that is 0).
 #[no_mangle]
 pub unsafe extern "C" fn vi2c_ne_build_event(
     snapshot: *const vi2c_ne_transducer,
@@ -100,36 +109,27 @@ pub unsafe extern "C" fn vi2c_ne_build_event(
     transducer_count: u32,
     contact_count: u8,
     timestamp: u64,
-    force_click_enabled: Option<unsafe extern "C" fn(*mut c_void) -> bool>,
+    force_click_enabled: Option<extern "C" fn(*mut c_void) -> bool>,
     ctx: *mut c_void,
-    message: *mut c_void,
+    message: &mut VoodooInputEvent,
 ) -> bool {
     if snapshot_count == 0 || transducer_count == 0 {
         return false;
     }
-    // SAFETY: the caller passes snapshot_count transducers (snapshot may be null only when the count is 0)
+    // SAFETY: the caller passes snapshot_count transducers
     let snapshot = unsafe { slice::from_raw_parts(snapshot, snapshot_count as usize) };
 
     let Some((first_finger, count)) = contacts(snapshot, transducer_count, contact_count) else {
         return false;
     };
 
-    let message = message as *mut VoodooInputEvent;
-    // SAFETY: the caller passes a writable VoodooInputEvent that nothing else uses during the call. The transducers
-    // are cleared byte for byte, padding included, as the C++ code did with memset; every field is an integer, so
-    // any bytes are a valid value for the reference.
-    let event = unsafe {
-        write_bytes(addr_of_mut!((*message).transducers), 0, 1);
-        &mut *message
-    };
+    for transducer in &mut message.transducers {
+        *transducer = Default::default();
+    }
 
-    let ask_force_click = || match force_click_enabled {
-        // SAFETY: the caller's callback, called with the caller's context
-        Some(enabled) => unsafe { enabled(ctx) },
-        None => false,
-    };
+    let ask_force_click = || force_click_enabled.is_some_and(|enabled| enabled(ctx));
 
-    fill(event, snapshot, first_finger, count, timestamp, ask_force_click);
+    fill(message, snapshot, first_finger, count, timestamp, ask_force_click);
     true
 }
 
@@ -248,12 +248,12 @@ mod tests {
     }
 
     fn build(snap: &[vi2c_ne_transducer], total: u32, contacts: u8) -> Option<VoodooInputEvent> {
-        // SAFETY: an all-zero VoodooInputEvent is valid (integers only), and the snapshot and event are live
-        unsafe {
-            let mut event: VoodooInputEvent = core::mem::zeroed();
-            let ok = vi2c_ne_build_event(snap.as_ptr(), snap.len() as u32, total, contacts, 42, None, core::ptr::null_mut(), &mut event as *mut _ as *mut c_void);
-            if ok { Some(event) } else { None }
-        }
+        let mut event = VoodooInputEvent::default();
+        // SAFETY: the snapshot is live and as long as said
+        let ok = unsafe {
+            vi2c_ne_build_event(snap.as_ptr(), snap.len() as u32, total, contacts, 42, None, core::ptr::null_mut(), &mut event)
+        };
+        ok.then_some(event)
     }
 
     #[test]

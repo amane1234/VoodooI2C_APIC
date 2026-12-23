@@ -3,8 +3,7 @@
 //! firmware and is untrusted: every field is read only after checking that it lies inside the buffer (and inside
 //! its descriptor). The descriptors are walked in a loop, small resources are skipped by their own length.
 
-use core::mem::{offset_of, size_of};
-use core::ptr;
+use core::mem::{offset_of, size_of, MaybeUninit};
 use core::slice;
 
 const IRQ_TYPE_EDGE_RISING: i32 = 0x1;
@@ -79,9 +78,9 @@ fn rd32(p: &[u8]) -> u32 {
 
 /// Clears everything: nothing found
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_acpi_init(parser: *mut VoodooI2CACPIResourcesParser) {
-    // SAFETY: the caller passes a writable parser; cleared byte for byte, padding included, like the C memset
-    unsafe { ptr::write_bytes(parser as *mut u8, 0, size_of::<VoodooI2CACPIResourcesParser>()) }
+pub extern "C" fn vi2c_acpi_init(parser: &mut MaybeUninit<VoodooI2CACPIResourcesParser>) {
+    // cleared byte for byte, like the C memset
+    *parser = MaybeUninit::zeroed();
 }
 
 /// res[offset..sz) is the descriptor (res.len() >= sz)
@@ -214,13 +213,19 @@ fn parse(parser: &mut VoodooI2CACPIResourcesParser, res: &[u8]) {
 
 /// Walks the descriptors of res[0..size). The first I2cSerialBus, the first GpioInt and the first GpioIo
 /// are recorded. A descriptor that does not fit in the buffer is ignored.
+///
+/// # Safety
+/// `res` is NULL or has `size` readable bytes.
 #[no_mangle]
-pub unsafe extern "C" fn vi2c_acpi_parse(parser: *mut VoodooI2CACPIResourcesParser, res: *const u8, size: u32) {
-    if parser.is_null() || res.is_null() || size == 0 {
+pub unsafe extern "C" fn vi2c_acpi_parse(parser: Option<&mut VoodooI2CACPIResourcesParser>, res: *const u8, size: u32) {
+    let Some(parser) = parser else {
+        return;
+    };
+    if res.is_null() || size == 0 {
         return;
     }
-    // SAFETY: checked for null above; the caller passes a writable parser and `size` readable bytes at `res`
-    unsafe { parse(&mut *parser, slice::from_raw_parts(res, size as usize)) }
+    // SAFETY: not null, the caller passes `size` readable bytes
+    parse(parser, unsafe { slice::from_raw_parts(res, size as usize) })
 }
 
 #[cfg(test)]
@@ -229,7 +234,7 @@ mod tests {
 
     fn run(buf: &[u8]) -> VoodooI2CACPIResourcesParser {
         let mut p = VoodooI2CACPIResourcesParser::default();
-        unsafe { vi2c_acpi_parse(&mut p, buf.as_ptr(), buf.len() as u32) };
+        parse(&mut p, buf);
         p
     }
 
