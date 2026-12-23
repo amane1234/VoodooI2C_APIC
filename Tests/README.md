@@ -22,6 +22,8 @@ Needs cargo. The C/C++ test code is built with AddressSanitizer, UBSan and `-Wer
 | `dw_diff` | The engine against the original C++ (`DWReference.hpp`, copied from commit bcba6cb) on random scenarios: the same register accesses, delays, sleeps and log lines in the same order, the same results and data. Scenarios vary FIFO depths, interrupt delivery (also the ISR beating the caller to its sleep), NACKs, a spurious STOP, a lying RXFLR, a powered-off controller, a stuck enable handshake, a busy bus and 10-bit addressing |
 | `parser_diff` | The parser against the original C++ (`ACPIReference.hpp`) on generated and damaged resource templates. The original read past the buffer on truncated input; those inputs only have to stay inside the buffer. 270,000 bytes of tiny descriptors are parsed without recursion |
 | `irq_policy` | Every combination of firmware declarations, boot arguments and pad state (71,680 combinations) against the original selection logic, including the log lines and the Interrupt Mode property |
+| `bus_speed`, `pin_list` | Explicit expectations for the bus speed decision and the pin list boot argument |
+| `pin_speed_diff` | Both against the original C (`PinListReference.h`, `BusSpeedReference.h`) on random input |
 
 ## Fuzzing
 

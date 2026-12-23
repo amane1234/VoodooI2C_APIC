@@ -28,7 +28,7 @@ Not taken: `ignore_wake` (VoodooI2C does not arm wake pads), a 1 MHz bus (Fast M
 
 ### Rust core
 
-The parts of the driver that decide things or parse untrusted bytes (the DesignWare transfer engine, the interrupt source decision, the ACPI resource parser and the multitouch event assembly) are written in Rust ([VoodooI2CCoreRust](VoodooI2CCoreRust/README.md)), with thin C++ for the IOKit side. They are tested on the host against the original C++ code; see [Tests/README.md](Tests/README.md).
+The parts of the driver that decide things or parse untrusted bytes (the DesignWare transfer engine, the interrupt source decision, the ACPI resource parser, the multitouch event assembly, the bus speed and the pin list) are written in Rust ([VoodooI2CCoreRust](VoodooI2CCoreRust/README.md)), with thin C++ for the IOKit side. They are tested on the host against the original C++ code; see [Tests/README.md](Tests/README.md). The forks of VoodooI2CHID and VoodooGPIO that this branch pins have Rust crates of their own.
 
 ### Tested hardware
 
