@@ -1,5 +1,5 @@
-# Host tests for the cores of VoodooI2C: the DesignWare engine, the ACPI resource parser, the interrupt policy
-# and the Native engine's event assembly (VoodooI2CCoreRust), through the same C ABI the kext links.
+# Host tests for the cores of VoodooI2C: the DesignWare engine, the ACPI resource parser, the interrupt policy,
+# the pin list, the bus speed decision and the Native engine's event assembly (VoodooI2CCoreRust), through the same C ABI the kext links.
 #
 #   make test                 unit, differential and replay tests; the C/C++ side under AddressSanitizer and UBSan
 #   make fuzz                 build the libFuzzer targets
@@ -36,7 +36,7 @@ RUST_OBJ := $(RUST_DIR)/target/obj/voodoo_i2c_core.o
 FUZZ_LIB := $(RUST_DIR)/target/fuzz/release/libvoodoo_i2c_core.a
 FUZZ_RUSTFLAGS := -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 -Cllvm-args=-sanitizer-coverage-inline-8bit-counters -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares
 
-TESTS := dw_unit dw_diff parser_diff irq_policy ne_diff fuzz_dw_replay fuzz_acpi_replay bus_speed pin_list
+TESTS := dw_unit dw_diff parser_diff irq_policy ne_diff fuzz_dw_replay fuzz_acpi_replay bus_speed pin_list pin_speed_diff
 FUZZERS := fuzz_dw fuzz_acpi
 DIFF_CASES ?= 30000
 PARSER_CASES ?= 10000
@@ -54,15 +54,19 @@ test: $(addprefix $(BUILD)/,$(TESTS))
 	./$(BUILD)/fuzz_acpi_replay
 	./$(BUILD)/bus_speed
 	./$(BUILD)/pin_list
+	./$(BUILD)/pin_speed_diff
 
 rust-object:
 	$(RUST_DIR)/build-object.sh
 
-$(BUILD)/bus_speed: BusSpeedTests.c $(CTL)/VoodooI2CBusSpeed.h | $(BUILD)
-	$(CC) $(CFLAGS) $(SANITIZE) BusSpeedTests.c -o $@
+$(BUILD)/bus_speed: BusSpeedTests.c rust-object $(CTL)/VoodooI2CBusSpeed.h | $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) BusSpeedTests.c $(RUST_OBJ) -o $@
 
-$(BUILD)/pin_list: PinListTests.c $(DEV)/VoodooI2CPinList.h | $(BUILD)
-	$(CC) $(CFLAGS) $(SANITIZE) PinListTests.c -o $@
+$(BUILD)/pin_list: PinListTests.c rust-object $(DEV)/VoodooI2CPinList.h | $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) PinListTests.c $(RUST_OBJ) -o $@
+
+$(BUILD)/pin_speed_diff: PinSpeedDiff.cpp PinListReference.h BusSpeedReference.h rust-object $(DEV)/VoodooI2CPinList.h $(CTL)/VoodooI2CBusSpeed.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(SANITIZE) PinSpeedDiff.cpp $(RUST_OBJ) -o $@
 
 $(BUILD)/dw_unit: DWI2CTests.c rust-object $(DW_HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) -x c $(SANITIZE) DWI2CTests.c -x none $(RUST_OBJ) -o $@
