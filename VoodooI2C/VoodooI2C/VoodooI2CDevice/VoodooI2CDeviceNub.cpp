@@ -17,6 +17,9 @@
 #error "This kext SDK is unsupported. Download from https://github.com/acidanthera/MacKernelSDK"
 #endif
 
+constexpr UInt16 kVoodooI2CMax7BitAddress = 0x7F;
+constexpr UInt16 kVoodooI2CMax10BitAddress = 0x3FF;
+
 #define super IOService
 OSDefineMetaClassAndStructors(VoodooI2CDeviceNub, IOService);
 
@@ -585,6 +588,9 @@ IOReturn VoodooI2CDeviceNub::callPlatformFunction(const OSSymbol *functionName,
                                                   void *param2,
                                                   void *param3,
                                                   void *param4) {
+    if (functionName && functionName->isEqualTo(kVoodooI2CTransferKey))
+        return transferI2C(static_cast<VoodooI2CTransferRequest*>(param1));
+
     if (functionName && functionName->isEqualTo(VOODOO_I2C_TRANSFER_TO_ADDRESS)) {
         return transferI2CToAddress(static_cast<VoodooI2CAddressedTransfer *>(param1));
     }
@@ -613,59 +619,70 @@ IOReturn VoodooI2CDeviceNub::callPlatformFunction(const char *functionName,
 }
 
 IOReturn VoodooI2CDeviceNub::transferI2CToAddress(VoodooI2CAddressedTransfer *request) {
-    if (!request || request->address > 0x7F) {
+    if (!request)
         return kIOReturnBadArgument;
-    }
 
-    bool hasWrite = request->writeBuffer && request->writeLength > 0;
-    bool hasRead = request->readBuffer && request->readLength > 0;
+    // The address is a 7-bit one: this nub's own 10-bit mode does not apply to it
+    VoodooI2CTransferRequest transfer = {
+        .write_buffer = request->writeBuffer,
+        .read_buffer = request->readBuffer,
+        .write_length = request->writeLength,
+        .read_length = request->readLength,
+        .address = request->address,
+        .flags = 0,
+    };
+    return transferI2C(&transfer);
+}
 
-    if (!hasWrite && !hasRead) {
+IOReturn VoodooI2CDeviceNub::transferI2C(VoodooI2CTransferRequest* request) {
+    if (!ml_get_interrupts_enabled())
+        return kIOReturnNotPermitted;
+
+    if (!request)
         return kIOReturnBadArgument;
-    }
 
-    if (!controller) {
+    if (isInactive() || !controller)
         return kIOReturnNotReady;
-    }
 
-    // Like readI2C()/writeI2C(): refuse once stop() has run, and keep the nub's gate alive during the transfer
     IOCommandGate* gate = retainGate();
     if (!gate)
         return kIOReturnNotReady;
-
-    // The request carries a 7-bit address (checked above). Do not inherit this nub's 10-bit mode:
-    // I2C_M_TEN with a 7-bit address would put a different address on the bus.
-    UInt16 flags = 0;
-    UInt16 readFlags = flags | I2C_M_RD;
-    IOReturn ret = kIOReturnError;
-
-    if (hasWrite && hasRead) {
-        VoodooI2CControllerBusMessage msgs[] = {
-            {
-                .address = request->address,
-                .buffer = request->writeBuffer,
-                .flags = flags,
-                .length = request->writeLength,
-            },
-            {
-                .address = request->address,
-                .buffer = request->readBuffer,
-                .flags = readFlags,
-                .length = request->readLength,
-            }
-        };
-        ret = controller->transferI2C(msgs, 2);
-    } else {
-        VoodooI2CControllerBusMessage msg = {
-            .address = request->address,
-            .buffer = hasWrite ? request->writeBuffer : request->readBuffer,
-            .flags = hasWrite ? flags : readFlags,
-            .length = hasWrite ? request->writeLength : request->readLength,
-        };
-        ret = controller->transferI2C(&msg, 1);
-    }
-
+    IOReturn ret = gate->runAction(OSMemberFunctionCast(IOCommandGate::Action, this, &VoodooI2CDeviceNub::transferI2CGated), request);
     gate->release();
     return ret;
 }
 
+IOReturn VoodooI2CDeviceNub::transferI2CGated(VoodooI2CTransferRequest* request) {
+    if (request->flags & ~kVoodooI2CTransfer10Bit)
+        return kIOReturnBadArgument;
+
+    const bool ten_bit = request->flags & kVoodooI2CTransfer10Bit;
+    if (request->address > (ten_bit ? kVoodooI2CMax10BitAddress : kVoodooI2CMax7BitAddress))
+        return kIOReturnBadArgument;
+
+    // A length without a buffer is an error: dropping only that half would report a transfer that did not happen
+    if ((request->write_length && !request->write_buffer) || (request->read_length && !request->read_buffer))
+        return kIOReturnBadArgument;
+
+    const UInt16 flags = ten_bit ? I2C_M_TEN : 0;
+    VoodooI2CControllerBusMessage msgs[2] = {};
+    int count = 0;
+
+    if (request->write_length) {
+        msgs[count].address = request->address;
+        msgs[count].buffer = const_cast<UInt8*>(request->write_buffer);
+        msgs[count].flags = flags;
+        msgs[count].length = request->write_length;
+        count++;
+    }
+
+    if (request->read_length) {
+        msgs[count].address = request->address;
+        msgs[count].buffer = request->read_buffer;
+        msgs[count].flags = static_cast<UInt16>(flags | I2C_M_RD);
+        msgs[count].length = request->read_length;
+        count++;
+    }
+
+    return count ? controller->transferI2C(msgs, count) : kIOReturnBadArgument;
+}

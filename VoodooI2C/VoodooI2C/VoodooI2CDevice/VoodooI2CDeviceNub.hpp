@@ -34,6 +34,31 @@ enum { kVoodooGPIOPinIRQUsable = 0 };
 #define DSM_SUPPORT_INDEX 0
 #define HIDG_DESC_INDEX 1
 #define TP7G_RESOURCES_INDEX 1
+#define kVoodooI2CTransferKey "VoodooI2CTransfer"
+
+enum {
+    kVoodooI2CTransfer10Bit = 0x0001
+};
+
+/* Parameters for an addressed I2C transfer (the interface of upstream VoodooI2C)
+ * @write_buffer Bytes to write, or *NULL* for a read-only transfer
+ * @read_buffer Buffer for received bytes, or *NULL* for a write-only transfer
+ * @write_length Number of bytes to write
+ * @read_length Number of bytes to read
+ * @address Target 7-bit or 10-bit slave address
+ * @flags Transfer option flags (*kVoodooI2CTransfer10Bit*)
+ */
+
+struct VoodooI2CTransferRequest {
+    const UInt8* write_buffer;
+    UInt8* read_buffer;
+    UInt16 write_length;
+    UInt16 read_length;
+    UInt16 address;
+    UInt16 flags;
+};
+
+// The older interface of this fork, kept for the drivers that use it. New ones should use kVoodooI2CTransferKey.
 #define VOODOO_I2C_TRANSFER_TO_ADDRESS "VoodooI2CTransferToAddress"
 
 /* Encapsulates an I2C transfer targeted at a specific 7-bit slave address
@@ -216,6 +241,28 @@ class EXPORT VoodooI2CDeviceNub : public IOService {
 
     IOReturn getDeviceResourcesDSM(UInt32 index, OSObject **result);
 
+    /* Transmits an I2C transfer request to a specified slave address
+     * @request Transfer parameters and data buffers
+     *
+     * Performs a write, read, or combined write-read transfer to the address in
+     * *request*. WARNING: This function is not safe to call from an interrupt context.
+     *
+     * @return *kIOReturnSuccess* on success, *kIOReturnBadArgument* if the request
+     * is invalid, *kIOReturnNotPermitted* from an interrupt context, *kIOReturnNotReady*
+     * if the nub is not ready, *kIOReturnBusy* if the bus is busy, *kIOReturnTimeout*
+     * on transfer timeout, *kIOReturnError* otherwise
+     */
+
+    IOReturn transferI2C(VoodooI2CTransferRequest* request);
+
+    /* Handles platform function calls on the device nub, so that drivers can issue I2C transfers without linking
+     * against VoodooI2C: *kVoodooI2CTransferKey* with a <VoodooI2CTransferRequest> in *param1* calls <transferI2C>,
+     * *VOODOO_I2C_TRANSFER_TO_ADDRESS* takes a <VoodooI2CAddressedTransfer>. WARNING: This function is not safe to
+     * call from an interrupt context.
+     *
+     * @return The result of the transfer, or the superclass result for other functions
+     */
+
     IOReturn callPlatformFunction(const OSSymbol *functionName,
                                   bool waitForFunction,
                                   void *param1,
@@ -345,6 +392,11 @@ class EXPORT VoodooI2CDeviceNub : public IOService {
      * *kIOReturnNotReady* if the controller driver is not ready, *kIOReturnError* otherwise
      */
     IOReturn transferI2CToAddress(VoodooI2CAddressedTransfer *request);
+
+    /* Gated version of <transferI2C>
+     * @request Transfer request
+     */
+    IOReturn transferI2CGated(VoodooI2CTransferRequest* request);
 
     /* Check if a boot-arg is present
      *
