@@ -93,20 +93,25 @@ bool VoodooI2CDeviceNub::attach(IOService* provider, IOService* child) {
     return true;
 }
 
+// In the five interrupt calls below, neither GPIO nor APIC selected means polling (forced, or the pin is ignored):
+// the ACPI device may still declare an APIC interrupt, which must not be used then
+
 IOReturn VoodooI2CDeviceNub::disableInterrupt(int source) {
     if (has_gpio_interrupts) {
         return gpio_controller->disableInterrupt(gpio_pin);
-    } else {
+    } else if (has_apic_interrupts) {
         return acpi_device->disableInterrupt(source);
     }
+    return kIOReturnNoInterrupt;
 }
 
 IOReturn VoodooI2CDeviceNub::enableInterrupt(int source) {
     if (has_gpio_interrupts) {
         return gpio_controller->enableInterrupt(gpio_pin);
-    } else {
+    } else if (has_apic_interrupts) {
         return acpi_device->enableInterrupt(source);
     }
+    return kIOReturnNoInterrupt;
 }
 
 IOReturn VoodooI2CDeviceNub::evaluateDSM(const char *uuid, UInt32 index, OSObject **result) {
@@ -385,9 +390,11 @@ IOReturn VoodooI2CDeviceNub::getInterruptType(int source, int* interrupt_type) {
             return kIOReturnBadArgument;
         *interrupt_type = vi2c_irq_gpio_is_level(gpio_irq) ? kIOInterruptTypeLevel : kIOInterruptTypeEdge;
         return kIOReturnSuccess;
-    } else {
+    } else if (has_apic_interrupts) {
         return acpi_device->getInterruptType(source, interrupt_type);
     }
+    // IOInterruptEventSource fails to be created on this, and the satellite falls back to polling
+    return kIOReturnNoInterrupt;
 }
 
 IOWorkLoop* VoodooI2CDeviceNub::getWorkLoop(void) const {
@@ -440,10 +447,10 @@ IOReturn VoodooI2CDeviceNub::registerInterrupt(int source, OSObject *target, IOI
         if (ret != kIOReturnSuccess)
             return ret;
         return gpio_controller->registerInterrupt(gpio_pin, target, handler, refcon);
-    } else {
+    } else if (has_apic_interrupts) {
         return acpi_device->registerInterrupt(source, target, handler, refcon);
     }
-    return kIOReturnSuccess;
+    return kIOReturnNoInterrupt;
 }
 
 void VoodooI2CDeviceNub::releaseResources() {
@@ -518,9 +525,10 @@ void VoodooI2CDeviceNub::stop(IOService* provider) {
 IOReturn VoodooI2CDeviceNub::unregisterInterrupt(int source) {
     if (has_gpio_interrupts) {
         return gpio_controller->unregisterInterrupt(gpio_pin);
-    } else {
+    } else if (has_apic_interrupts) {
         return acpi_device->unregisterInterrupt(source);
     }
+    return kIOReturnNoInterrupt;
 }
 
 IOReturn VoodooI2CDeviceNub::writeI2C(UInt8 *values, UInt16 length) {

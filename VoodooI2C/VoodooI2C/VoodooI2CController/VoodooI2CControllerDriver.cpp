@@ -215,8 +215,13 @@ uint32_t VoodooI2CControllerDriver::findBusSpeed() {
     vi2c_bus_speed_lookup lookup;
     vi2c_bus_speed_init(&lookup);
 
-    IOService* child;
-    while ((child = OSDynamicCast(IOService, children->getNextObject()))) {
+    OSObject* next;
+    while ((next = children->getNextObject())) {
+        // Skip what is not a service: ending the loop there would lose the devices after it
+        IOService* child = OSDynamicCast(IOService, next);
+        if (!child)
+            continue;
+
         IOACPIPlatformDevice* device = OSDynamicCast(IOACPIPlatformDevice, child);
 
         // Linux only looks at devices that are present: firmware often declares several touchpads and enables one,
@@ -248,13 +253,17 @@ uint32_t VoodooI2CControllerDriver::findBusSpeed() {
 IOReturn VoodooI2CControllerDriver::publishNubs() {
     IOLog("%s::%s Publishing device nubs\n", getName(), bus_device.name);
 
-    IOService* child;
     OSIterator* children = nub->controller->physical_device.acpi_device->getChildIterator(gIOACPIPlane);
 
     if (!children)
         return kIOReturnNoResources;
 
-    while ((child = OSDynamicCast(IOService, children->getNextObject()))) {
+    OSObject* next;
+    while ((next = children->getNextObject())) {
+        IOService* child = OSDynamicCast(IOService, next);
+        if (!child)
+            continue;
+
         IOLog("%s::%s Found I2C device: %s\n", getName(), bus_device.name, getMatchedName(child));
 
         VoodooI2CDeviceNub* device_nub = OSTypeAlloc(VoodooI2CDeviceNub);

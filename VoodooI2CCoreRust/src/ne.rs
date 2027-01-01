@@ -166,9 +166,11 @@ fn fill(
     event.timestamp = timestamp;
     event.contact_count = count as u8;
 
-    let first = snapshot[0];
-    let button_down = first.physical_button != 0;
-    let emulate_force_click = count != 0 && button_down && first.has_secondary_button == 0 && ask_force_click();
+    // The pad's buttons are kept on the first finger; a stylus in front of it has none
+    let (button_down, two_buttons) = snapshot
+        .get(first_finger as usize)
+        .map_or((false, false), |t| (t.physical_button != 0, t.has_secondary_button != 0));
+    let emulate_force_click = count != 0 && button_down && !two_buttons && ask_force_click();
     let mut valid_touch_count: u32 = 0;
 
     for (i, input) in event.transducers.iter_mut().take(count as usize).enumerate() {
@@ -204,14 +206,14 @@ fn fill(
         input.supports_pressure = 0;
         input.timestamp = timestamp;
 
-        // VoodooI2C knows no widths: they follow the pressure
-        input.current.width = (transducer.pressure / 2) as u8;
-        input.previous.width = (transducer.last_pressure / 2) as u8;
+        // VoodooI2C knows no widths: they follow the pressure. A digitiser can report more than the event holds
+        input.current.width = saturate(transducer.pressure / 2);
+        input.previous.width = saturate(transducer.last_pressure / 2);
 
-        input.current.pressure = transducer.pressure as u8;
-        input.previous.pressure = transducer.last_pressure as u8;
+        input.current.pressure = saturate(transducer.pressure);
+        input.previous.pressure = saturate(transducer.last_pressure);
 
-        // Force Touch emulation. The button state is saved in the first transducer; two-button trackpads do not emulate it
+        // Force Touch emulation; two-button trackpads do not emulate it
         if emulate_force_click {
             input.supports_pressure = 1;
             input.is_physical_button_down = 0;
@@ -220,20 +222,24 @@ fn fill(
         }
     }
 
-    // Set the thumb to improve 4F pinch and spread gesture and cross-screen dragging: the lowest valid touch
+    // Set the thumb to improve 4F pinch and spread gesture and cross-screen dragging: the lowest valid touch that
+    // is not a palm
     if count != 0 && (valid_touch_count >= 4 || button_down) {
-        let mut y_max: u32 = 0;
-        let mut thumb_index: usize = 0;
-        for (i, input) in event.transducers.iter().take(count as usize).enumerate() {
-            if input.is_valid != 0 && input.current.y >= y_max {
-                y_max = input.current.y;
-                thumb_index = i;
-            }
-        }
-        if let Some(thumb) = event.transducers.get_mut(thumb_index) {
+        let thumb = event
+            .transducers
+            .iter_mut()
+            .take(count as usize)
+            .filter(|input| input.is_valid != 0 && input.finger_type != FINGER_TYPE_PALM)
+            // The last one of equal height, as before
+            .max_by_key(|input| input.current.y);
+        if let Some(thumb) = thumb {
             thumb.finger_type = FINGER_TYPE_THUMB;
         }
     }
+}
+
+fn saturate(value: u16) -> u8 {
+    value.min(u8::MAX as u16) as u8
 }
 
 #[cfg(test)]
@@ -286,5 +292,46 @@ mod tests {
         // four valid touches would need all valid; here 4 are valid: the last one with the largest y is the thumb
         assert_eq!(e.transducers[3].finger_type, FINGER_TYPE_THUMB);
         assert_eq!(e.transducers[0].finger_type, FINGER_TYPE_INDEX);
+    }
+
+    #[test]
+    fn button_of_the_first_finger_behind_a_stylus() {
+        let mut stylus = finger(0, 0, false);
+        stylus.kind = TRANSDUCER_STYLUS;
+        let mut pressed = finger(10, 20, true);
+        pressed.physical_button = 1;
+        let e = build(&[stylus, pressed, finger(30, 40, true)], 3, 2).unwrap();
+        assert_eq!(e.transducers[0].is_physical_button_down, 1);
+        // A pressed button makes the lowest valid touch the thumb
+        assert_eq!(e.transducers[1].finger_type, FINGER_TYPE_THUMB);
+    }
+
+    #[test]
+    fn a_palm_is_never_the_thumb() {
+        let mut snap = [finger(1, 10, true), finger(2, 90, true)];
+        snap[0].physical_button = 1;
+        snap[1].confidence = 0;
+        let e = build(&snap, 2, 2).unwrap();
+        assert_eq!(e.transducers[0].finger_type, FINGER_TYPE_THUMB);
+        assert_eq!(e.transducers[1].finger_type, FINGER_TYPE_PALM);
+
+        // No candidate left: nothing is marked
+        snap[0].confidence = 0;
+        let e = build(&snap, 2, 2).unwrap();
+        assert_eq!(e.transducers[0].finger_type, FINGER_TYPE_PALM);
+        assert_eq!(e.transducers[1].finger_type, FINGER_TYPE_PALM);
+    }
+
+    #[test]
+    fn pressure_saturates() {
+        for (raw, pressure, width) in [(255, 255, 127), (256, 255, 128), (512, 255, 255), (65535, 255, 255)] {
+            let mut f = finger(1, 1, true);
+            f.pressure = raw;
+            f.last_pressure = raw;
+            let e = build(&[f], 1, 1).unwrap();
+            let t = &e.transducers[0];
+            assert_eq!((t.current.pressure, t.current.width), (pressure, width), "raw {raw}");
+            assert_eq!((t.previous.pressure, t.previous.width), (pressure, width), "raw {raw}");
+        }
     }
 }

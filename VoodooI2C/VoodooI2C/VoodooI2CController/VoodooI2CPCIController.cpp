@@ -96,6 +96,11 @@ bool VoodooI2CPCIController::start(IOService* provider) {
     }
 
     physical_device.pci_device = OSDynamicCast(IOPCIDevice, provider);
+    if (!physical_device.pci_device) {
+        IOLog("%s::%s Provider is not a PCI device\n", getName(), physical_device.name);
+        super::stop(provider);
+        return false;
+    }
 
     // Once the base class started, a failure here has to undo it: the provider is open and retained, the power
     // management registration is in place, and stop() is not called for a start() that returned false.

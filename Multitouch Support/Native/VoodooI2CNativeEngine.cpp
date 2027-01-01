@@ -78,7 +78,9 @@ MultitouchReturn VoodooI2CNativeEngine::handleInterruptReport(VoodooI2CMultitouc
 
     super::messageClient(kIOMessageVoodooInputMessage, voodooInputInstance, &message, sizeof(VoodooInputEvent));
 
-    if (snapshot[0].has_secondary_button) {
+    // As in the core: the pad's buttons are on the first finger, behind the stylus if there is one
+    const unsigned int first_finger = snapshot[0].type == VI2C_NE_TRANSDUCER_STYLUS ? 1 : 0;
+    if (first_finger < snapshot_count && snapshot[first_finger].has_secondary_button) {
         RelativePointerEvent buttonEvent;
         buttonEvent.dx = 0;
         buttonEvent.dy = 0;

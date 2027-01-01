@@ -68,8 +68,10 @@ struct Engine {
         message.contact_count = static_cast<UInt8>(count);
         memset(message.transducers, 0, sizeof(message.transducers));
 
-        const bool buttonDown = firstTransducer->physical_button.value() != 0;
-        const bool emulateForceClick = count && buttonDown && !firstTransducer->has_secondary_button && isForceClickEnabled();
+        // Differs from the original, which read the stylus when there is one: the buttons are on the first finger
+        const Transducer* buttonTransducer = firstFinger < event.transducers.size() ? event.transducers[firstFinger] : nullptr;
+        const bool buttonDown = buttonTransducer && buttonTransducer->physical_button.value() != 0;
+        const bool emulateForceClick = count && buttonDown && !buttonTransducer->has_secondary_button && isForceClickEnabled();
         int valid_touch_count = 0;
 
         for (unsigned int i = 0; i < count; ++i) {
@@ -105,11 +107,13 @@ struct Engine {
             inputTransducer->supportsPressure = false;
             inputTransducer->timestamp = timestamp;
 
-            inputTransducer->currentCoordinates.width = transducer->tip_pressure.value() / 2;
-            inputTransducer->previousCoordinates.width = transducer->tip_pressure.last / 2;
+            // Differs from the original, which wrapped values above 255: they saturate
+            auto saturate = [](unsigned value) { return static_cast<UInt8>(value > 255 ? 255 : value); };
+            inputTransducer->currentCoordinates.width = saturate(transducer->tip_pressure.value() / 2);
+            inputTransducer->previousCoordinates.width = saturate(transducer->tip_pressure.last / 2);
 
-            inputTransducer->currentCoordinates.pressure = transducer->tip_pressure.value();
-            inputTransducer->previousCoordinates.pressure = transducer->tip_pressure.last;
+            inputTransducer->currentCoordinates.pressure = saturate(transducer->tip_pressure.value());
+            inputTransducer->previousCoordinates.pressure = saturate(transducer->tip_pressure.last);
 
             if (emulateForceClick) {
                 inputTransducer->supportsPressure = true;
@@ -121,15 +125,17 @@ struct Engine {
 
         if (count && (valid_touch_count >= 4 || buttonDown)) {
             UInt32 y_max = 0;
-            unsigned int thumb_index = 0;
+            // Differs from the original: a palm is no candidate, and without a candidate nothing is marked
+            int thumb_index = -1;
             for (unsigned int i = 0; i < count; ++i) {
                 VoodooInputTransducer* inputTransducer = &message.transducers[i];
-                if (inputTransducer->isValid && inputTransducer->currentCoordinates.y >= y_max) {
+                if (inputTransducer->isValid && inputTransducer->fingerType != kMT2FingerTypePalm && inputTransducer->currentCoordinates.y >= y_max) {
                     y_max = inputTransducer->currentCoordinates.y;
-                    thumb_index = i;
+                    thumb_index = static_cast<int>(i);
                 }
             }
-            message.transducers[thumb_index].fingerType = kMT2FingerTypeThumb;
+            if (thumb_index >= 0)
+                message.transducers[thumb_index].fingerType = kMT2FingerTypeThumb;
         }
 
         sent = true;
